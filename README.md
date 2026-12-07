@@ -318,7 +318,7 @@ request-driven protocol, and a few concurrency tricks that keep operators lock-f
 
 <a id="reactor-internals-1"></a>
 
-### 5.1 Package map
+### <span style="color:hsl(20,80%,58%)">5.1 Package map</span>
 
 | Package | Key types | Job |
 |---|---|---|
@@ -331,7 +331,7 @@ request-driven protocol, and a few concurrency tricks that keep operators lock-f
 
 <a id="reactor-internals-2"></a>
 
-### 5.2 Design
+### <span style="color:hsl(80,80%,50%)">5.2 Design</span>
 
 ```mermaid
 classDiagram
@@ -388,7 +388,7 @@ classDiagram
 
 <a id="reactor-internals-3"></a>
 
-### 5.3 Assembly, subscription, execution — sequence
+### <span style="color:hsl(300,70%,60%)">5.3 Assembly, subscription, execution — sequence</span>
 
 ```mermaid
 sequenceDiagram
@@ -422,7 +422,7 @@ sequenceDiagram
 
 <a id="reactor-internals-4"></a>
 
-### 5.4 Backpressure, prefetch and bounded queues
+### <span style="color:hsl(165,80%,45%)">5.4 Backpressure, prefetch and bounded queues</span>
 
 - ***Prefetch*** — async boundaries (`publishOn`, `flatMap` inner sources, `concatMap`) request a batch up front and
   buffer it in a bounded queue from `Queues`: `flatMap` uses concurrency 256 and inner prefetch 32 by default
@@ -435,7 +435,7 @@ sequenceDiagram
 
 <a id="reactor-internals-5"></a>
 
-### 5.5 Threading: schedulers, `publishOn`, `subscribeOn`
+### <span style="color:hsl(45,80%,50%)">5.5 Threading: schedulers, `publishOn`, `subscribeOn`</span>
 
 | Scheduler | Threads | Use |
 |---|---|---|
@@ -453,7 +453,7 @@ sequenceDiagram
 
 <a id="reactor-internals-6"></a>
 
-### 5.6 How operators stay lock-free
+### <span style="color:hsl(260,60%,65%)">5.6 How operators stay lock-free</span>
 
 - ***Serial signals rule*** (Reactive Streams §1.3) — `onNext` calls must never overlap. Operators that merge
   sources (`flatMap`, `publishOn`, `merge`) serialize with the ***queue-drain*** pattern: each producer enqueues,
@@ -464,7 +464,7 @@ sequenceDiagram
 
 <a id="reactor-internals-7"></a>
 
-### 5.7 Operator fusion
+### <span style="color:hsl(120,60%,45%)">5.7 Operator fusion</span>
 
 - ***Macro fusion (assembly time)*** — operators recognize their source and collapse: `Mono.just(x).map(f)` doesn't
   build a full subscriber chain for a scalar (`ScalarCallable`), consecutive `map`s/`filter`s fold where possible.
@@ -475,7 +475,7 @@ sequenceDiagram
 
 <a id="reactor-internals-8"></a>
 
-### 5.8 Sinks (hot sources used for SSE)
+### <span style="color:hsl(30,80%,55%)">5.8 Sinks (hot sources used for SSE)</span>
 
 | Spec | Subscribers | Buffering |
 |---|---|---|
@@ -491,7 +491,7 @@ sequenceDiagram
 
 <a id="reactor-internals-9"></a>
 
-### 5.9 Debugging assembly
+### <span style="color:hsl(340,70%,60%)">5.9 Debugging assembly</span>
 
 - ***`Hooks.onOperatorDebug()`*** — records a stack trace at every operator ***assembly*** so errors show where the
   failing pipeline was built; expensive, dev only. ***`checkpoint("name")`*** does it for one spot.
@@ -502,7 +502,7 @@ sequenceDiagram
 
 <a id="reactor-internals-10"></a>
 
-### 5.10 Design patterns and principles in Reactor
+### <span style="color:hsl(0,70%,60%)">5.10 Design patterns and principles in Reactor</span>
 
 | Pattern / principle | Where | What it buys |
 |---|---|---|
