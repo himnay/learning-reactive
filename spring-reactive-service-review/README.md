@@ -11,7 +11,8 @@ This document assumes you've read the root [`README.md`](../README.md) for gener
 
 ---
 
-## <span style="color:hsl(186,80%,58%)">Table of Contents</span>
+<a id="table-of-contents"></a>
+## <span style="color:hsl(186,80%,58%)"><a name="h-00-table-of-contents"><img src="images/icons/heading/README/00-table-of-contents.svg" height="36" align="middle" alt="Table of Contents"></a></span>
 
 1. [Functional Routing: Router + Handler](#1-functional-routing-router--handler)
 2. [Request Flow](#2-request-flow)
@@ -24,7 +25,8 @@ This document assumes you've read the root [`README.md`](../README.md) for gener
 
 ---
 
-## <span style="color:hsl(323,80%,58%)">1. Functional Routing: Router + Handler</span>
+<a id="1-functional-routing-router--handler"></a>
+## <span style="color:hsl(323,80%,58%)">1. <a name="h-01-functional-routing-router-handler"><img src="images/icons/heading/README/01-functional-routing-router-handler.svg" height="36" align="middle" alt="Functional Routing: Router + Handler"></a></span>
 
 Spring WebFlux offers two ways to declare HTTP endpoints. `spring-reactive-service-info` uses the annotation-based style ([`@RestController`][RestController], [`@GetMapping`][GetMapping]) — see the root README's [§9](../README.md#9-spring-webflux-deep-dive). This module uses the **functional** style instead: routes are declared as data (a [`RouterFunction<ServerResponse>`][RouterFunction] bean), and request handling logic lives in a separate `Handler` class with no Spring annotations on its methods at all.
 
@@ -64,7 +66,8 @@ public Mono<ServerResponse> addReview(ServerRequest request) {
 
 **Why this style, and when to prefer it over annotations:** functional routing makes the entire route table visible in one place as ordinary Java — no scanning for [`@RequestMapping`][RequestMapping]-annotated classes, no reflection-based route resolution. It is also directly unit-testable: `reviewRouterFunction()` returns a plain `RouterFunction<ServerResponse>` you can invoke against a mock [`ServerRequest`][ServerRequest] without booting any web server. The annotation style (used by the info service) reads more familiarly to anyone coming from Spring MVC and integrates more naturally with tools that inspect `@RequestMapping` metadata (like springdoc/OpenAPI generators).
 
-## <span style="color:hsl(101,80%,58%)">2. Request Flow</span>
+<a id="2-request-flow"></a>
+## <span style="color:hsl(101,80%,58%)">2. <a name="h-02-request-flow"><img src="images/icons/heading/README/02-request-flow.svg" height="36" align="middle" alt="Request Flow"></a></span>
 
 ```mermaid
 sequenceDiagram
@@ -92,7 +95,8 @@ sequenceDiagram
 
 Every step in `addReview` is one non-blocking operator in a single chain: deserialize the body, validate (synchronously, but as a pipeline side-effect via `doOnNext`), save to MongoDB, publish to the SSE sink, then serialize the response. No step blocks the Netty event-loop thread — `bodyToMono`, `reviewRepository.save`, and [`ServerResponse...bodyValue`][ServerResponse] are all asynchronous under the hood.
 
-## <span style="color:hsl(238,80%,58%)">3. Manual Validation Instead of `@Valid`</span>
+<a id="3-manual-validation-instead-of-valid"></a>
+## <span style="color:hsl(238,80%,58%)">3. <a name="h-03-manual-validation-instead-of-valid"><img src="images/icons/heading/README/03-manual-validation-instead-of-valid.svg" height="36" align="middle" alt="Manual Validation Instead of @Valid"></a></span>
 
 [`ServerRequest.bodyToMono(...)`][ServerRequest] in functional routing does **not** trigger Spring's Bean Validation automatically — there is no controller-method parameter for [`@Valid`][Valid] to attach to. This module works around that with an explicit `ReviewValidator` component that runs Jakarta Bean Validation's [`Validator`][Validator] programmatically:
 
@@ -116,7 +120,8 @@ public class ReviewValidator {
 
 `ReviewDocument`'s constraints ([`@NotNull`][NotNull] on `movieInfoId`, [`@Min(0)`][Min] on `rating`) are ordinary Jakarta Validation annotations — the same annotation vocabulary as the info service's [`@NotBlank`][NotBlank]/[`@Positive`][Positive] on `MovieInfoDocument`. What differs is *who* triggers the check: in the annotation-based info service, `@Valid` on the controller parameter makes Spring do it; here, `ReviewHandler.addReview` explicitly calls `reviewValidator.validate(...)` inside a `.doOnNext(...)` step of its own pipeline. `ReviewValidator` throws a plain [`RuntimeException`][RuntimeException] (`ReviewDataException`) rather than emitting a reactive error signal directly — Reactor treats an exception thrown from within an operator's lambda the same as an explicit [`Mono.error(...)`][Mono], so it still propagates downstream as an error signal, just via a different syntax.
 
-## <span style="color:hsl(16,80%,58%)">4. Global Error Handling: `ErrorWebExceptionHandler`</span>
+<a id="4-global-error-handling-errorwebexceptionhandler"></a>
+## <span style="color:hsl(16,80%,58%)">4. <a name="h-04-global-error-handling-errorwebexceptionhandler"><img src="images/icons/heading/README/04-global-error-handling-errorwebexceptionhandler.svg" height="36" align="middle" alt="Global Error Handling: ErrorWebExceptionHandler"></a></span>
 
 The info and movies services use [`@RestControllerAdvice`][RestControllerAdvice] + [`@ExceptionHandler`][ExceptionHandler] for centralized error mapping — an annotation-based mechanism that only applies to annotated controller methods. Functional routing has no controller methods for `@ExceptionHandler` to attach to, so this module instead implements Spring WebFlux's lower-level [`ErrorWebExceptionHandler`][ErrorWebExceptionHandler] SPI directly:
 
@@ -148,7 +153,8 @@ public class GlobalExceptionHandler implements ErrorWebExceptionHandler {
 | `ReviewNotFoundException` | `reviewId` (or `movieInfoId`) not found in MongoDB   | `404 Not Found`             |
 | anything else             | Unexpected failure                                   | `500 Internal Server Error` |
 
-## <span style="color:hsl(153,80%,58%)">5. SSE with `Sinks.many().replay().latest()`</span>
+<a id="5-sse-with-sinksmanyreplaylatest"></a>
+## <span style="color:hsl(153,80%,58%)">5. <a name="h-05-sse-with-sinks-many-replay-latest"><img src="images/icons/heading/README/05-sse-with-sinks-many-replay-latest.svg" height="36" align="middle" alt="SSE with Sinks.many().replay().latest()"></a></span>
 
 ```java
 private final Sinks.Many<ReviewDocument> reviewInfoSinks = Sinks.many().replay().latest();
@@ -162,7 +168,8 @@ public Mono<ServerResponse> getReviewsStream(ServerRequest request) {
 
 Contrast this with the info service's [`Sinks.many().replay().all()`][Sinks] (root README [§10](../README.md#10-server-sent-events-and-sinks)): `replay().latest()` means a *new* SSE subscriber only receives the single most-recently-emitted review, plus everything emitted after it subscribes — not the full history since service startup. This is the right choice for a "what just happened" live feed where an unbounded replay buffer would otherwise grow forever; the info service's `replay().all()`, by contrast, is appropriate when new subscribers genuinely need the full event history (e.g., an audit trail). The output format also differs from the info service: this endpoint emits `application/x-ndjson` (newline-delimited raw JSON objects), not the `text/event-stream` framing (`id`/`event`/`data`) the info service now uses.
 
-## <span style="color:hsl(291,80%,58%)">6. Endpoints</span>
+<a id="6-endpoints"></a>
+## <span style="color:hsl(291,80%,58%)">6. <a name="h-06-endpoints"><img src="images/icons/heading/README/06-endpoints.svg" height="36" align="middle" alt="Endpoints"></a></span>
 
 | Method | Path                          | Description                                      | Body                  | Response                                        |
 |--------|-------------------------------|--------------------------------------------------|-----------------------|-------------------------------------------------|
@@ -202,7 +209,8 @@ curl -N -H "Accept: application/x-ndjson" http://localhost:8081/v1/reviews/strea
 
 Calling this service through the gateway (`http://localhost:8765/v1/reviews/**`) instead of its own port additionally requires a `Bearer` JWT — see the root README's [§21 Running the Project](../README.md#21-running-the-project).
 
-## <span style="color:hsl(206,80%,58%)">7. Testing</span>
+<a id="7-testing"></a>
+## <span style="color:hsl(206,80%,58%)">7. <a name="h-07-testing"><img src="images/icons/heading/README/07-testing.svg" height="36" align="middle" alt="Testing"></a></span>
 
 ```bash
 mvn test
@@ -224,7 +232,8 @@ mvn test
   ```
   [`@ServiceConnection`][ServiceConnection] auto-configures `spring.data.mongodb.uri` to point at the Testcontainers-managed MongoDB instance — no hardcoded port in the test `application.yml`. This exercises the real [`RouterFunction`][RouterFunction] → `ReviewHandler` → `ReviewRepository` chain end to end via [`WebTestClient`][WebTestClient], against a real (containerized) MongoDB.
 
-## <span style="color:hsl(343,80%,58%)">8. Running This Module</span>
+<a id="8-running-this-module"></a>
+## <span style="color:hsl(343,80%,58%)">8. <a name="h-08-running-this-module"><img src="images/icons/heading/README/08-running-this-module.svg" height="36" align="middle" alt="Running This Module"></a></span>
 
 ```bash
 # From this directory

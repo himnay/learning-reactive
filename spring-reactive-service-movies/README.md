@@ -12,7 +12,8 @@ This document assumes you've read the root [`README.md`](../README.md) for the g
 
 ---
 
-## <span style="color:hsl(315,80%,58%)">Table of Contents</span>
+<a id="table-of-contents"></a>
+## <span style="color:hsl(315,80%,58%)"><a name="h-00-table-of-contents"><img src="images/icons/heading/README/00-table-of-contents.svg" height="36" align="middle" alt="Table of Contents"></a></span>
 
 1. [Why This Module Has No Database](#1-why-this-module-has-no-database)
 2. [Architecture](#2-architecture)
@@ -29,11 +30,13 @@ This document assumes you've read the root [`README.md`](../README.md) for the g
 
 ---
 
-## <span style="color:hsl(92,80%,58%)">1. Why This Module Has No Database</span>
+<a id="1-why-this-module-has-no-database"></a>
+## <span style="color:hsl(92,80%,58%)">1. <a name="h-01-why-this-module-has-no-database"><img src="images/icons/heading/README/01-why-this-module-has-no-database.svg" height="36" align="middle" alt="Why This Module Has No Database"></a></span>
 
 Every other Spring service in this repo (info, review, r2dbc) owns a datastore. This one deliberately does not — it is a **composition layer**. In a real system this pattern shows up as a BFF (Backend-For-Frontend) or an aggregation microservice: it doesn't duplicate data, it fetches from the services that own it and assembles a response shaped for a specific client need (here: "give me a movie with all of its reviews in one call"). Because it holds no state of its own, this is also the simplest module in the repo to reason about — everything it does is either an inbound HTTP request or an outbound [`WebClient`][WebClient] call.
 
-## <span style="color:hsl(230,80%,58%)">2. Architecture</span>
+<a id="2-architecture"></a>
+## <span style="color:hsl(230,80%,58%)">2. <a name="h-02-architecture"><img src="images/icons/heading/README/02-architecture.svg" height="36" align="middle" alt="Architecture"></a></span>
 
 ```mermaid
 flowchart LR
@@ -60,7 +63,8 @@ flowchart LR
 
 This mirrors the **interface-first API** pattern used by the info service ([root README §6, Module 2](../README.md#module-2-spring-reactive-service-info)): `MoviesApi` owns the `@RequestMapping`/[`@GetMapping`][GetMapping] annotations and return types ([`Mono<ResponseEntity<Movie>>`][Mono], [`Flux<MovieInfo>`][Flux]), and `MoviesController` is a plain implementation class. This keeps the controller trivially unit-testable — you can construct it with mock clients and call its methods directly with no web context needed.
 
-## <span style="color:hsl(7,80%,58%)">3. The Aggregation Pipeline</span>
+<a id="3-the-aggregation-pipeline"></a>
+## <span style="color:hsl(7,80%,58%)">3. <a name="h-03-the-aggregation-pipeline"><img src="images/icons/heading/README/03-the-aggregation-pipeline.svg" height="36" align="middle" alt="The Aggregation Pipeline"></a></span>
 
 `MoviesController.retrieveMovieById` is the whole service in one method:
 
@@ -86,7 +90,8 @@ Three operators do all the work:
 - **`collectList()`** turns the [`Flux<Review>`][Flux] into a `Mono<List<Review>>` so it can be combined into a single `Movie` record — a `Movie` holds a materialized list of reviews, not a lazy stream.
 - **`switchIfEmpty`** provides the 404 branch: if `retrieveMovieInfo` completes without emitting (movie not found upstream — see [§5](#5-webclient-error-handling-and-typed-exceptions) for how a 404 from the info service becomes an *empty* `Mono` rather than an error here), the fallback publisher runs instead, returning a `404` with an `X-Reason` header explaining why.
 
-## <span style="color:hsl(145,80%,58%)">4. Sequential vs. Parallel Fan-Out</span>
+<a id="4-sequential-vs-parallel-fan-out"></a>
+## <span style="color:hsl(145,80%,58%)">4. <a name="h-04-sequential-vs-parallel-fan-out"><img src="images/icons/heading/README/04-sequential-vs-parallel-fan-out.svg" height="36" align="middle" alt="Sequential vs. Parallel Fan-Out"></a></span>
 
 The pipeline above is **sequential fan-out**: `reviewRestClient.retrieveReviews(...)` is only invoked *after* `movieInfoRestClient.retrieveMovieInfo(...)` completes, because it lives inside the `flatMap`'s lambda. The two HTTP calls do not overlap in time.
 
@@ -132,7 +137,8 @@ sequenceDiagram
 
 [`Mono.zip`][Mono] subscribes to both source publishers immediately and only emits once *both* have completed, pairing their results into a [`Tuple2`][Tuple2]. The trade-off: `zip` propagates the *first* error from either source immediately (cancelling the other in-flight call), whereas the sequential version never even attempts the reviews call if movie info fails — a reasonable choice either way depending on whether you'd rather fail fast or fail minimally.
 
-## <span style="color:hsl(282,80%,58%)">5. WebClient Error Handling and Typed Exceptions</span>
+<a id="5-webclient-error-handling-and-typed-exceptions"></a>
+## <span style="color:hsl(282,80%,58%)">5. <a name="h-05-webclient-error-handling-and-typed-exceptions"><img src="images/icons/heading/README/05-webclient-error-handling-and-typed-exceptions.svg" height="36" align="middle" alt="WebClient Error Handling and Typed Exceptions"></a></span>
 
 Both `MovieInfoRestClient` and `ReviewRestClient` use `.onStatus(...)` to intercept HTTP error responses *before* the body is deserialized, mapping them to typed, module-specific exceptions:
 
@@ -176,7 +182,8 @@ Four exception types, one per client × failure class:
 
 — which reflects a real domain decision: "this movie has no reviews yet" is not a failure, whereas "this movie doesn't exist" (from the info service) is. The same HTTP status code (`404`) is handled two different ways by two different clients in the same request, purely because what it *means* differs per upstream service.
 
-## <span style="color:hsl(60,80%,50%)">6. Retry with Exponential Backoff</span>
+<a id="6-retry-with-exponential-backoff"></a>
+## <span style="color:hsl(60,80%,50%)">6. <a name="h-06-retry-with-exponential-backoff"><img src="images/icons/heading/README/06-retry-with-exponential-backoff.svg" height="36" align="middle" alt="Retry with Exponential Backoff"></a></span>
 
 Only `MovieInfoRestClient.retrieveMovieInfo` retries, and only on `MoviesInfoServerException` (5xx):
 
@@ -194,7 +201,8 @@ Call 1 fails (5xx) → wait ~1s → Call 2 fails → wait ~2s → Call 3 fails �
 
 `ReviewRestClient` has no `retryWhen` at all — a design choice consistent with the "missing reviews are not fatal" philosophy from [§5](#5-webclient-error-handling-and-typed-exceptions): retrying an optional, best-effort call adds latency without a correspondingly strong justification.
 
-## <span style="color:hsl(197,80%,58%)">7. The SSE Proxy Endpoint</span>
+<a id="7-the-sse-proxy-endpoint"></a>
+## <span style="color:hsl(197,80%,58%)">7. <a name="h-07-the-sse-proxy-endpoint"><img src="images/icons/heading/README/07-the-sse-proxy-endpoint.svg" height="36" align="middle" alt="The SSE Proxy Endpoint"></a></span>
 
 `GET /v1/movies/stream` re-publishes the info service's live movie-info stream, proxied through this module:
 
@@ -224,7 +232,8 @@ Two details worth understanding:
 - **Format translation.** The info service's own `/v1/movieInfo/stream` emits real `text/event-stream` SSE frames ([`ServerSentEvent<MovieInfoDocument>`][ServerSentEvent] — see the root README's [§10](../README.md#10-server-sent-events-and-sinks)). [`WebClient.bodyToFlux(MovieInfo.class)`][WebClient] (target type is the plain DTO, not `ServerSentEvent<T>`) decodes just the `data:` payload of each frame into a `MovieInfo`. This module's own endpoint then re-encodes that [`Flux<MovieInfo>`][Flux] as `application/x-ndjson` (newline-delimited JSON) rather than SSE — so a client of *this* module sees a different wire format than a client hitting the info service directly.
 - **`.repeat()`** resubscribes to the upstream `WebClient` call if it ever completes, so a transient upstream disconnect doesn't permanently end this module's own stream. There is no backoff on `.repeat()` here, unlike the retry policy on `retrieveMovieInfo` — a rapid disconnect/reconnect loop against a downed info service would resubscribe immediately and repeatedly.
 
-## <span style="color:hsl(335,80%,58%)">8. A Real Gotcha: `release_date` vs `releaseDate`</span>
+<a id="8-a-real-gotcha-release_date-vs-releasedate"></a>
+## <span style="color:hsl(335,80%,58%)">8. <a name="h-08-a-real-gotcha-release-date-vs-releasedate"><img src="images/icons/heading/README/08-a-real-gotcha-release-date-vs-releasedate.svg" height="36" align="middle" alt="A Real Gotcha: release_date vs releaseDate"></a></span>
 
 `MovieInfo` (this module's own view of a movie, populated by deserializing the info service's JSON response) is declared as:
 
@@ -242,7 +251,8 @@ public record MovieInfo(
 
 This is a genuine inconsistency between how the two services model the same field, not a documentation error — it is worth knowing if you extend this module and wonder why a movie's release date always comes back `null` in the aggregated `Movie` response. The fix, if you want one, is either to drop `@JsonProperty("release_date")` from this module's `MovieInfo` record (matching the info service's actual camelCase output) or to add a matching `@JsonProperty` to `MovieInfoDocument` — but as shipped, neither side has been changed to match the other.
 
-## <span style="color:hsl(112,80%,58%)">9. Endpoints</span>
+<a id="9-endpoints"></a>
+## <span style="color:hsl(112,80%,58%)">9. <a name="h-09-endpoints"><img src="images/icons/heading/README/09-endpoints.svg" height="36" align="middle" alt="Endpoints"></a></span>
 
 | Method | Path                   | Description                                               | Response                                               |
 |--------|------------------------|-----------------------------------------------------------|--------------------------------------------------------|
@@ -285,7 +295,8 @@ curl -N -H "Accept: application/x-ndjson" http://localhost:8082/v1/movies/stream
 
 Note that going through the gateway (`http://localhost:8765`) instead of these direct ports additionally requires a `Bearer` JWT — see the root README's [§21 Running the Project](../README.md#21-running-the-project) for how to mint one for local testing.
 
-## <span style="color:hsl(27,80%,58%)">10. Testing with WireMock</span>
+<a id="10-testing-with-wiremock"></a>
+## <span style="color:hsl(27,80%,58%)">10. <a name="h-10-testing-with-wiremock"><img src="images/icons/heading/README/10-testing-with-wiremock.svg" height="36" align="middle" alt="Testing with WireMock"></a></span>
 
 `MoviesControllerWireMockInt` (in `src/test/java/intg`) verifies the whole aggregation pipeline — including WebClient error handling and retry — without running either real downstream service:
 
@@ -304,7 +315,8 @@ class MoviesControllerWireMockInt {
 mvn test
 ```
 
-## <span style="color:hsl(165,80%,58%)">11. Observability</span>
+<a id="11-observability"></a>
+## <span style="color:hsl(165,80%,58%)">11. <a name="h-11-observability"><img src="images/icons/heading/README/11-observability.svg" height="36" align="middle" alt="Observability"></a></span>
 
 - **Prometheus**: `GET /actuator/prometheus` (Micrometer + `micrometer-registry-prometheus`)
 - **Prometheus scrape config**: `src/main/resources/prometheus/prometheus.yml`
@@ -315,7 +327,8 @@ docker run -d -p 9090:9090 \
   prom/prometheus
 ```
 
-## <span style="color:hsl(302,80%,58%)">12. Running This Module</span>
+<a id="12-running-this-module"></a>
+## <span style="color:hsl(302,80%,58%)">12. <a name="h-12-running-this-module"><img src="images/icons/heading/README/12-running-this-module.svg" height="36" align="middle" alt="Running This Module"></a></span>
 
 ```bash
 # From this directory

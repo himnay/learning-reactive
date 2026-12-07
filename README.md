@@ -6,7 +6,8 @@ A production-grade, multi-module learning platform that explores every dimension
 
 ---
 
-## <span style="color:hsl(274,80%,58%)">Table of Contents</span>
+<a id="table-of-contents"></a>
+## <span style="color:hsl(274,80%,58%)"><a name="h-00-table-of-contents"><img src="images/icons/heading/README/00-table-of-contents.svg" height="36" align="middle" alt="Table of Contents"></a></span>
 
 1. 🔹 [What This Project Is](#1-what-this-project-is)
 2. 🧵 [Why Reactive Programming Exists](#2-why-reactive-programming-exists)
@@ -46,7 +47,7 @@ A production-grade, multi-module learning platform that explores every dimension
 ---
 
 <a id="1-what-this-project-is"></a>
-## <span style="color:hsl(51,80%,50%)">1. 🔹 What This Project Is</span>
+## <span style="color:hsl(51,80%,50%)">1. 🔹 <a name="h-01-what-this-project-is"><img src="images/icons/heading/README/01-what-this-project-is.svg" height="36" align="middle" alt="What This Project Is"></a></span>
 
 This repository is a deliberate, end-to-end study of reactive programming in the Spring ecosystem. It is not a toy demo — every piece is production-grade: validation, global exception handling, circuit breakers, retry with exponential backoff, SSE streaming, Testcontainers integration tests, WireMock contract tests, Prometheus metrics, and a reactive API gateway.
 
@@ -95,7 +96,7 @@ flowchart TB
 ---
 
 <a id="2-why-reactive-programming-exists"></a>
-## <span style="color:hsl(189,80%,58%)">2. 🧵 Why Reactive Programming Exists</span>
+## <span style="color:hsl(189,80%,58%)">2. 🧵 <a name="h-02-why-reactive-programming-exists"><img src="images/icons/heading/README/02-why-reactive-programming-exists.svg" height="36" align="middle" alt="Why Reactive Programming Exists"></a></span>
 
 ### <span style="color:hsl(326,80%,58%)">The Problem with Blocking I/O</span>
 
@@ -146,7 +147,7 @@ The same 8 cores handle thousands of concurrent connections. Threads are never i
 ---
 
 <a id="3-the-reactive-streams-specification"></a>
-## <span style="color:hsl(156,80%,58%)">3. 📨 The Reactive Streams Specification</span>
+## <span style="color:hsl(156,80%,58%)">3. 📨 <a name="h-03-the-reactive-streams-specification"><img src="images/icons/heading/README/03-the-reactive-streams-specification.svg" height="36" align="middle" alt="The Reactive Streams Specification"></a></span>
 
 Reactive Streams (`org.reactivestreams`) is a JVM specification (not an implementation) that defines four interfaces:
 
@@ -166,7 +167,7 @@ The spec defines interoperability. Project Reactor, RxJava, Akka Streams, and Ve
 ---
 
 <a id="4-project-reactor--mono-and-flux"></a>
-## <span style="color:hsl(71,80%,58%)">4. 🧵 Project Reactor — Mono and Flux</span>
+## <span style="color:hsl(71,80%,58%)">4. 🧵 <a name="h-04-project-reactor-mono-and-flux"><img src="images/icons/heading/README/04-project-reactor-mono-and-flux.svg" height="36" align="middle" alt="Project Reactor — Mono and Flux"></a></span>
 
 Project Reactor is Pivotal's (now VMware/Broadcom's) implementation of Reactive Streams. It is the reactive library that Spring WebFlux is built on.
 
@@ -308,7 +309,8 @@ In Spring WebFlux, the framework subscribes on your behalf when you return a [`M
 
 <a id="reactor-internals"></a>
 
-## <span style="color:hsl(270,70%,62%)">5. 🔬 Internals: Reactor Core 3.8</span>
+<a id="5--internals-reactor-core-38"></a>
+## <span style="color:hsl(270,70%,62%)">5. 🔬 <a name="h-05-internals-reactor-core-3-8"><img src="images/icons/heading/README/05-internals-reactor-core-3-8.svg" height="36" align="middle" alt="Internals: Reactor Core 3.8"></a></span>
 
 Read from `reactor-core` 3.8.8 (the version Spring Boot 4.1.2 manages through `reactor-bom` 2025.0.8). The previous
 section shows *what* `Mono`/`Flux` do; this one shows *how*: three phases (assembly, subscription, execution), a
@@ -518,7 +520,7 @@ sequenceDiagram
 | ***Principles*** | Reactive Streams rules, ***non-blocking*** by contract, ***bounded*** everything (queues, demand), ***no thread ownership*** (schedulers are explicit) | predictable memory and threads under load |
 
 <a id="5-system-architecture"></a>
-## <span style="color:hsl(144,80%,58%)">6. 🏗️ System Architecture</span>
+## <span style="color:hsl(144,80%,58%)">6. 🏗️ <a name="h-06-system-architecture"><img src="images/icons/heading/README/06-system-architecture.svg" height="36" align="middle" alt="System Architecture"></a></span>
 
 ### <span style="color:hsl(281,80%,58%)">Runtime Topology</span>
 
@@ -597,7 +599,7 @@ Note that the two downstream calls in `MoviesController` are shown here as concu
 ---
 
 <a id="6-module-breakdown"></a>
-## <span style="color:hsl(196,80%,58%)">7. 🏗️ Module Breakdown</span>
+## <span style="color:hsl(196,80%,58%)">7. 🏗️ <a name="h-07-module-breakdown"><img src="images/icons/heading/README/07-module-breakdown.svg" height="36" align="middle" alt="Module Breakdown"></a></span>
 
 ### <span style="color:hsl(334,80%,58%)">Module 1: `non-spring-reactive-reactor-core`</span>
 
@@ -818,7 +820,7 @@ Because JWT validation runs before rate limiting in the filter chain, authentica
 ---
 
 <a id="7-technology-stack"></a>
-## <span style="color:hsl(79,80%,58%)">8. 🧰 Technology Stack</span>
+## <span style="color:hsl(79,80%,58%)">8. 🧰 <a name="h-08-technology-stack"><img src="images/icons/heading/README/08-technology-stack.svg" height="36" align="middle" alt="Technology Stack"></a></span>
 
 | Technology                   | Version                      | Role                                                                                                                 |
 |------------------------------|------------------------------|----------------------------------------------------------------------------------------------------------------------|
@@ -845,7 +847,7 @@ Because JWT validation runs before rate limiting in the filter chain, authentica
 ---
 
 <a id="8-design-patterns-in-use"></a>
-## <span style="color:hsl(216,80%,58%)">9. 🏗️ Design Patterns in Use</span>
+## <span style="color:hsl(216,80%,58%)">9. 🏗️ <a name="h-09-design-patterns-in-use"><img src="images/icons/heading/README/09-design-patterns-in-use.svg" height="36" align="middle" alt="Design Patterns in Use"></a></span>
 
 ### <span style="color:hsl(354,80%,58%)">Publisher–Subscriber</span>
 
@@ -933,7 +935,7 @@ Both sets of routes are merged by Spring Cloud Gateway at startup.
 ---
 
 <a id="9-spring-webflux-deep-dive"></a>
-## <span style="color:hsl(14,80%,58%)">10. 🧵 Spring WebFlux Deep Dive</span>
+## <span style="color:hsl(14,80%,58%)">10. 🧵 <a name="h-10-spring-webflux-deep-dive"><img src="images/icons/heading/README/10-spring-webflux-deep-dive.svg" height="36" align="middle" alt="Spring WebFlux Deep Dive"></a></span>
 
 ### <span style="color:hsl(151,80%,58%)">The Two Programming Models</span>
 
@@ -1004,7 +1006,7 @@ Mono.fromCallable(() -> legacyBlockingService.call())
 ---
 
 <a id="10-server-sent-events-and-sinks"></a>
-## <span style="color:hsl(119,80%,58%)">11. 🔹 Server-Sent Events and Sinks</span>
+## <span style="color:hsl(119,80%,58%)">11. 🔹 <a name="h-11-server-sent-events-and-sinks"><img src="images/icons/heading/README/11-server-sent-events-and-sinks.svg" height="36" align="middle" alt="Server-Sent Events and Sinks"></a></span>
 
 ### <span style="color:hsl(256,80%,58%)">What is SSE?</span>
 
@@ -1066,7 +1068,7 @@ Both routes carry `order: -2`. The programmatic `/v1/movieInfo/**` and `/v1/revi
 ---
 
 <a id="11-webclient--reactive-http"></a>
-## <span style="color:hsl(86,80%,58%)">12. 🧵 WebClient — Reactive HTTP</span>
+## <span style="color:hsl(86,80%,58%)">12. 🧵 <a name="h-12-webclient-reactive-http"><img src="images/icons/heading/README/12-webclient-reactive-http.svg" height="36" align="middle" alt="WebClient — Reactive HTTP"></a></span>
 
 [`WebClient`][WebClient] is the reactive replacement for [`RestTemplate`][RestTemplate]. Every method in the fluent API returns a [`Mono`][Mono] or [`Flux`][Flux] — the HTTP call does not start until subscription.
 
@@ -1129,7 +1131,7 @@ To see wiretap logs: set `logging.level.reactor.netty: DEBUG` in `application.ym
 ---
 
 <a id="12-spring-cloud-gateway"></a>
-## <span style="color:hsl(54,80%,50%)">13. ☁️ Spring Cloud Gateway</span>
+## <span style="color:hsl(54,80%,50%)">13. ☁️ <a name="h-13-spring-cloud-gateway"><img src="images/icons/heading/README/13-spring-cloud-gateway.svg" height="36" align="middle" alt="Spring Cloud Gateway"></a></span>
 
 ### <span style="color:hsl(191,80%,58%)">What the Gateway Does</span>
 
@@ -1359,7 +1361,7 @@ The `Weight` predicate assigns each request a pseudo-random bucket at request ti
 ---
 
 <a id="13-resilience-patterns"></a>
-## <span style="color:hsl(42,80%,58%)">14. 🛡️ Resilience Patterns</span>
+## <span style="color:hsl(42,80%,58%)">14. 🛡️ <a name="h-14-resilience-patterns"><img src="images/icons/heading/README/14-resilience-patterns.svg" height="36" align="middle" alt="Resilience Patterns"></a></span>
 
 ### <span style="color:hsl(179,80%,58%)">Circuit Breaker States</span>
 
@@ -1435,7 +1437,7 @@ resilience4j:
 ---
 
 <a id="14-reactive-persistence--mongodb-and-r2dbcpostgresql"></a>
-## <span style="color:hsl(9,80%,58%)">15. 🗄️ Reactive Persistence — MongoDB and R2DBC/PostgreSQL</span>
+## <span style="color:hsl(9,80%,58%)">15. 🗄️ <a name="h-15-reactive-persistence-mongodb-and-r2dbc-postgresql"><img src="images/icons/heading/README/15-reactive-persistence-mongodb-and-r2dbc-postgresql.svg" height="36" align="middle" alt="Reactive Persistence — MongoDB and R2DBC/PostgreSQL"></a></span>
 
 ### <span style="color:hsl(147,80%,58%)">Why Reactive MongoDB</span>
 
@@ -1522,7 +1524,7 @@ Because the transaction context rides along in `Context` rather than a thread, `
 ---
 
 <a id="15-reactive-caching-with-redis"></a>
-## <span style="color:hsl(114,80%,58%)">16. ⚡ Reactive Caching with Redis</span>
+## <span style="color:hsl(114,80%,58%)">16. ⚡ <a name="h-16-reactive-caching-with-redis"><img src="images/icons/heading/README/16-reactive-caching-with-redis.svg" height="36" align="middle" alt="Reactive Caching with Redis"></a></span>
 
 ### <span style="color:hsl(252,80%,58%)">Cache-Aside, Non-Blocking End to End</span>
 
@@ -1578,7 +1580,7 @@ Cached entries expire automatically after a 10-minute TTL ([`Duration.ofMinutes(
 ---
 
 <a id="16-transactional-outbox-pattern"></a>
-## <span style="color:hsl(304,80%,58%)">17. 🧩 Transactional Outbox Pattern</span>
+## <span style="color:hsl(304,80%,58%)">17. 🧩 <a name="h-17-transactional-outbox-pattern"><img src="images/icons/heading/README/17-transactional-outbox-pattern.svg" height="36" align="middle" alt="Transactional Outbox Pattern"></a></span>
 
 ### <span style="color:hsl(82,80%,58%)">The Dual-Write Problem</span>
 
@@ -1629,7 +1631,7 @@ Because the outbox row is written to the *same* database as the domain data (not
 ---
 
 <a id="17-reactive-websocket"></a>
-## <span style="color:hsl(134,80%,58%)">18. 🧵 Reactive WebSocket</span>
+## <span style="color:hsl(134,80%,58%)">18. 🧵 <a name="h-18-reactive-websocket"><img src="images/icons/heading/README/18-reactive-websocket.svg" height="36" align="middle" alt="Reactive WebSocket"></a></span>
 
 ### <span style="color:hsl(272,80%,58%)">WebSocket vs. SSE</span>
 
@@ -1679,7 +1681,7 @@ Every connected session shares one `messageSink`. When any client sends a messag
 ---
 
 <a id="18-validation-and-error-handling"></a>
-## <span style="color:hsl(187,80%,58%)">19. ⚠️ Validation and Error Handling</span>
+## <span style="color:hsl(187,80%,58%)">19. ⚠️ <a name="h-19-validation-and-error-handling"><img src="images/icons/heading/README/19-validation-and-error-handling.svg" height="36" align="middle" alt="Validation and Error Handling"></a></span>
 
 ### <span style="color:hsl(324,80%,58%)">Bean Validation (`@RestController` style)</span>
 
@@ -1726,7 +1728,7 @@ repository.findById(id)
 ---
 
 <a id="19-testing-strategy"></a>
-## <span style="color:hsl(17,80%,58%)">20. 🧪 Testing Strategy</span>
+## <span style="color:hsl(17,80%,58%)">20. 🧪 <a name="h-20-testing-strategy"><img src="images/icons/heading/README/20-testing-strategy.svg" height="36" align="middle" alt="Testing Strategy"></a></span>
 
 ### <span style="color:hsl(154,80%,58%)">Layer 1: Unit Tests — Pure Reactor (`StepVerifier`)</span>
 
@@ -1815,7 +1817,7 @@ This tests the WebClient error handling, retry logic, and aggregation without ne
 ---
 
 <a id="20-api-reference"></a>
-## <span style="color:hsl(344,80%,58%)">21. 📚 API Reference</span>
+## <span style="color:hsl(344,80%,58%)">21. 📚 <a name="h-21-api-reference"><img src="images/icons/heading/README/21-api-reference.svg" height="36" align="middle" alt="API Reference"></a></span>
 
 ### <span style="color:hsl(122,80%,58%)">Gateway Entry Point: `http://localhost:8765`</span>
 
@@ -1935,7 +1937,7 @@ All requests go through the gateway. The gateway adds `X-Correlation-Id` to ever
 ---
 
 <a id="21-running-the-project"></a>
-## <span style="color:hsl(227,80%,58%)">22. 🚀 Running the Project</span>
+## <span style="color:hsl(227,80%,58%)">22. 🚀 <a name="h-22-running-the-project"><img src="images/icons/heading/README/22-running-the-project.svg" height="36" align="middle" alt="Running the Project"></a></span>
 
 ### <span style="color:hsl(4,80%,58%)">Prerequisites</span>
 
@@ -2061,7 +2063,7 @@ curl -s -X POST http://localhost:8083/v1/genres/batch \
 ---
 
 <a id="22-pros-and-cons-of-reactive-programming"></a>
-## <span style="color:hsl(162,80%,58%)">23. 🧵 Pros and Cons of Reactive Programming</span>
+## <span style="color:hsl(162,80%,58%)">23. 🧵 <a name="h-23-pros-and-cons-of-reactive-programming"><img src="images/icons/heading/README/23-pros-and-cons-of-reactive-programming.svg" height="36" align="middle" alt="Pros and Cons of Reactive Programming"></a></span>
 
 ### <span style="color:hsl(299,80%,58%)">Advantages</span>
 
@@ -2144,7 +2146,7 @@ Thread-local values (MDC logging context, Spring Security [`SecurityContextHolde
 ---
 
 <a id="23-key-learning-takeaways"></a>
-## <span style="color:hsl(352,80%,58%)">24. 🔹 Key Learning Takeaways</span>
+## <span style="color:hsl(352,80%,58%)">24. 🔹 <a name="h-24-key-learning-takeaways"><img src="images/icons/heading/README/24-key-learning-takeaways.svg" height="36" align="middle" alt="Key Learning Takeaways"></a></span>
 
 This project was built to cement specific reactive concepts through working code. The table below maps each concept to exactly where it lives in the codebase:
 
