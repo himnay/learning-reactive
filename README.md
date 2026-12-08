@@ -833,7 +833,7 @@ Because JWT validation runs before rate limiting in the filter chain, authentica
 | Spring Data R2DBC            | via Boot                     | Non-blocking relational driver (r2dbc service)                                                                       |
 | `r2dbc-postgresql`           | via Boot                     | Reactive PostgreSQL wire-protocol driver                                                                             |
 | MongoDB                      | 8.0 (Docker / Testcontainers); driver 5.8 | Document database for info and review services                                                          |
-| PostgreSQL                   | 19beta3 (Docker) / 18 (Testcontainers) | Relational database for the r2dbc service                                                                  |
+| PostgreSQL                   | 19 (Docker) / 18 (Testcontainers)      | Relational database for the r2dbc service                                                                  |
 | Redis                        | 8 (Docker)                   | Reactive cache-aside store (info service) + Gateway `RequestRateLimiter` token bucket                                |
 | `jjwt` (api/impl/jackson)    | 0.13.0                       | JWT issuing/validation for the gateway's `JwtAuthenticationWebFilter`                                                |
 | Resilience4j                 | 2.3.0 (via Spring Cloud)     | Circuit breaker, time limiter, bulkhead (gateway)                                                                    |
