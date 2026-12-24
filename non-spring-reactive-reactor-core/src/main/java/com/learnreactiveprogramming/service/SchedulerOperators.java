@@ -4,12 +4,11 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
-import java.time.Duration;
-
 /**
  * Demonstrates the most misunderstood Reactor scheduling concept:
  * - subscribeOn: affects which thread SUBSCRIBES (and thus executes the source),
- *   regardless of where it is placed in the chain.
+ *   regardless of where it is placed in the chain.  Items then stay on that thread
+ *   until a publishOn moves them.
  * - publishOn: affects which thread executes all operators DOWNSTREAM of its position.
  */
 public class SchedulerOperators {

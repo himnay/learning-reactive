@@ -1,6 +1,5 @@
 package com.learnreactiveprogramming.service;
 
-import reactor.core.publisher.ConnectableFlux;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
@@ -11,8 +10,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Caching and multicasting operators control when the upstream source is subscribed
  * and how many times the "expensive" operation is actually executed.
  *
- * cache(): replays to new subscribers; subscription happens once, results replayed.
- * share(): multicasts to current subscribers; new subscribers after completion get nothing.
+ * cache(): subscribes once and replays the result to every later subscriber.
+ * share(): one subscription for everyone who is subscribed at the same time; nothing is replayed.
  * replay(n): keeps n items in history for late subscribers.
  */
 public class CachingOperators {
@@ -30,7 +29,7 @@ public class CachingOperators {
     /**
      * cache(): the first subscriber triggers the upstream; subsequent subscribers
      * receive the cached (replayed) items without re-triggering the source.
-     * Ideal for read-through caching where the first call populates the cache.
+     * An error is cached too: after a failed first call every subscriber gets that error.
      */
     public Flux<String> cacheFlux() {
         return expensiveDbQuery().cache();
@@ -55,9 +54,9 @@ public class CachingOperators {
     }
 
     /**
-     * share(): creates a hot publisher that multicasts to ALL current subscribers.
-     * New subscribers that arrive AFTER the stream has completed receive NO items
-     * (unlike cache which replays).  Use for broadcasting live events.
+     * share(): the first subscriber starts the source, and later ones join it and miss what was
+     * already emitted.  A subscriber that arrives AFTER the source has completed starts it again,
+     * so here it runs a second query (cache() would replay the first).  Use for live events.
      */
     public Flux<String> shareFlux() {
         return expensiveDbQuery().share();

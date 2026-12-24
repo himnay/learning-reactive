@@ -54,11 +54,11 @@
       "id": 4,
       "targets": [
         {
-          "expr": "reactor_flow_duration_seconds_count{application=\"spring-reactive-service-movies\"}",
-          "legendFormat": "{{flow}} {{status}}"
+          "expr": "movie_aggregate_flow_duration_seconds_count{application=\"spring-reactive-service-movies\"}",
+          "legendFormat": "{{status}} {{exception}}"
         }
       ],
-      "title": "Reactor Flow Completions",
+      "title": "Movie Aggregate Completions",
       "type": "timeseries"
     }
   ],

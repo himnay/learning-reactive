@@ -1,13 +1,13 @@
 # <span style="color:hsl(48,80%,50%)">spring-reactive-service-review</span>
 
-A reactive CRUD service for movie reviews, backed by MongoDB. Architecturally, this is the **deliberate counterpart** to `spring-reactive-service-info`: both are WebFlux + reactive MongoDB services doing similar CRUD + SSE work, but this module is written entirely in Spring WebFlux's **functional** style ([`RouterFunction`][RouterFunction] + `Handler`) instead of the annotation-based [`@RestController`][RestController] style used by the info service. Read both modules side by side to see the same problem solved two different ways.
+This service stores movie reviews in MongoDB. It does much the same as `spring-reactive-service-info`, but it is written in the other WebFlux style: routes and handlers in plain Java instead of an annotated controller. Read the two side by side to see one kind of problem solved in two ways.
 
 ```
 Port:    8081
-MongoDB: localhost:27017 (database: local)
+MongoDB: localhost:27017 (database: learning_reactive)
 ```
 
-This document assumes you've read the root [`README.md`](../README.md) for general reactive-programming background. What follows is specific to this module.
+The basics of reactive programming are in the root [`README.md`](../README.md).
 
 ---
 
@@ -28,133 +28,122 @@ This document assumes you've read the root [`README.md`](../README.md) for gener
 <a id="1-functional-routing-router--handler"></a>
 ## <span style="color:hsl(323,80%,58%)">1. <a name="h-01-functional-routing-router-handler"><img src="images/icons/heading/README/01-functional-routing-router-handler.svg" height="36" align="middle" alt="Functional Routing: Router + Handler"></a></span>
 
-Spring WebFlux offers two ways to declare HTTP endpoints. `spring-reactive-service-info` uses the annotation-based style ([`@RestController`][RestController], [`@GetMapping`][GetMapping]) — see the root README's [§9](../README.md#9-spring-webflux-deep-dive). This module uses the **functional** style instead: routes are declared as data (a [`RouterFunction<ServerResponse>`][RouterFunction] bean), and request handling logic lives in a separate `Handler` class with no Spring annotations on its methods at all.
+In the annotated style, Spring searches your classes for [`@GetMapping`][GetMapping] and builds the route table from them. In the functional style you write the table yourself. It is a bean of type [`RouterFunction`][RouterFunction]:
 
 ```java
-// ReviewRouter — pure routing table. No business logic, no annotations on the target methods.
-@Configuration
-public class ReviewRouter {
-    @Bean
-    public RouterFunction<ServerResponse> reviewRouterFunction() {
-        return route()
-                .nest(path("/v1/reviews"), builder -> builder
-                        .POST("", reviewHandler::addReview)
-                        .GET("", reviewHandler::getReviews)
-                        .GET("", queryParam("movieInfoId", i -> true), reviewHandler::getReviews)
-                        .GET("/{reviewId}", reviewHandler::getReviews)
-                        .GET("/stream", reviewHandler::getReviewsStream)
-                        .PUT("/{reviewId}", reviewHandler::upsertReview)
-                        .DELETE("/{reviewId}", reviewHandler::deleteReview))
-                .GET("/v1/helloworld", req -> ServerResponse.ok().bodyValue("helloworld"))
-                .build();
-    }
+@Bean
+public RouterFunction<ServerResponse> reviewRouterFunction() {
+    return route()
+            .nest(path("/v1/reviews"), builder -> builder
+                    .POST("", reviewHandler::addReview)
+                    .GET("", reviewHandler::getReviews)
+                    // routes are tried in this order, so /stream must come before /{reviewId}
+                    .GET("/stream", reviewHandler::getReviewsStream)
+                    .GET("/{reviewId}", reviewHandler::getReviews)
+                    .PUT("/{reviewId}", reviewHandler::upsertReview)
+                    .DELETE("/{reviewId}", reviewHandler::deleteReview))
+            .GET("/v1/helloworld", req -> ServerResponse.ok().bodyValue("helloworld"))
+            .build();
 }
 ```
 
+`nest` puts a common path in front of a group of routes. The table is read **from top to bottom**, and the first match wins. If `/{reviewId}` came first, a request for `/stream` would look for a review with the id "stream" and answer 404. Annotated controllers don't have this problem, because Spring compares the patterns and prefers the more specific one.
+
+The work itself is in `ReviewHandler`. Each method takes a [`ServerRequest`][ServerRequest] and returns a [`ServerResponse`][ServerResponse] in a `Mono`:
+
 ```java
-// ReviewHandler — reads the ServerRequest, returns Mono<ServerResponse>. Pure application logic.
 public Mono<ServerResponse> addReview(ServerRequest request) {
-    return request.bodyToMono(ReviewDocument.class)
+    return readReview(request)
             .doOnNext(reviewValidator::validate)
             .flatMap(reviewRepository::save)
-            .doOnNext(reviewInfoSinks::tryEmitNext)
+            .doOnNext(this::publish)
             .flatMap(ServerResponse.status(HttpStatus.CREATED)::bodyValue);
 }
 ```
 
-`.nest(path("/v1/reviews"), ...)` groups every review route under a shared path prefix, so the individual route declarations only specify the suffix (`""`, `"/{reviewId}"`, `"/stream"`). Two routes are registered for plain `GET ""`: one unconditional, and one additionally guarded by `queryParam("movieInfoId", i -> true)` — Spring evaluates route predicates in declaration order, so `GET /v1/reviews?movieInfoId=5` matches the queryParam-guarded route (letting `getReviews` branch on the presence of that parameter), while `GET /v1/reviews` with no query string falls through to the plain route. A `GET /v1/helloworld` route outside the `/v1/reviews` nest shows that a `RouterFunction` can freely mix nested and top-level routes in the same bean.
-
-**Why this style, and when to prefer it over annotations:** functional routing makes the entire route table visible in one place as ordinary Java — no scanning for [`@RequestMapping`][RequestMapping]-annotated classes, no reflection-based route resolution. It is also directly unit-testable: `reviewRouterFunction()` returns a plain `RouterFunction<ServerResponse>` you can invoke against a mock [`ServerRequest`][ServerRequest] without booting any web server. The annotation style (used by the info service) reads more familiarly to anyone coming from Spring MVC and integrates more naturally with tools that inspect `@RequestMapping` metadata (like springdoc/OpenAPI generators).
+**Which style is better?** The functional one shows all routes in one place and has no hidden rules. The annotated one is what most Spring developers know, and it does more by itself: it reads parameters, validates them and finds the exception handler. The next sections show what that means here.
 
 <a id="2-request-flow"></a>
 ## <span style="color:hsl(101,80%,58%)">2. <a name="h-02-request-flow"><img src="images/icons/heading/README/02-request-flow.svg" height="36" align="middle" alt="Request Flow"></a></span>
 
+This is what `addReview` does with one request:
+
 ```mermaid
 sequenceDiagram
     participant C as Client
-    participant R as ReviewRouter (RouterFunction)
     participant H as ReviewHandler
     participant V as ReviewValidator
-    participant Repo as ReviewRepository (reactive Mongo)
-    participant Sink as Sinks.many().replay().latest()
+    participant DB as MongoDB
+    participant S as Sink
 
-    C->>R: POST /v1/reviews {json body}
-    R->>H: route match → addReview(ServerRequest)
-    H->>H: request.bodyToMono(ReviewDocument.class)
-    H->>V: doOnNext(reviewValidator::validate)
-    alt validation fails
+    C->>H: POST /v1/reviews, chosen by ReviewRouter
+    H->>V: validate(review)
+    alt a rule is broken
         V-->>H: throws ReviewDataException
-        H-->>C: (via GlobalExceptionHandler) 400 Bad Request
-    else validation passes
-        H->>Repo: flatMap(reviewRepository::save)
-        Repo-->>H: saved ReviewDocument
-        H->>Sink: doOnNext(reviewInfoSinks::tryEmitNext)
-        H-->>C: 201 Created, saved ReviewDocument
+        H-->>C: 400, written by GlobalExceptionHandler
+    else the review is valid
+        H->>DB: save(review)
+        DB-->>H: the review with its new id
+        H->>S: publish it to the open streams
+        H-->>C: 201 with the saved review
     end
 ```
 
-Every step in `addReview` is one non-blocking operator in a single chain: deserialize the body, validate (synchronously, but as a pipeline side-effect via `doOnNext`), save to MongoDB, publish to the SSE sink, then serialize the response. No step blocks the Netty event-loop thread — `bodyToMono`, `reviewRepository.save`, and [`ServerResponse...bodyValue`][ServerResponse] are all asynchronous under the hood.
+The method only describes these steps. They run when WebFlux subscribes to the returned `Mono`. While MongoDB is saving, no thread waits.
+
+`readReview` covers a case that is easy to miss: a request without a body. `bodyToMono` is then empty, and an empty `Mono` skips every step below it. The client would get `200 OK` although nothing was saved. `switchIfEmpty` turns that into an error:
+
+```java
+request.bodyToMono(ReviewDocument.class)
+        .switchIfEmpty(Mono.error(new ReviewDataException("A review is required in the request body")));
+```
 
 <a id="3-manual-validation-instead-of-valid"></a>
 ## <span style="color:hsl(238,80%,58%)">3. <a name="h-03-manual-validation-instead-of-valid"><img src="images/icons/heading/README/03-manual-validation-instead-of-valid.svg" height="36" align="middle" alt="Manual Validation Instead of @Valid"></a></span>
 
-[`ServerRequest.bodyToMono(...)`][ServerRequest] in functional routing does **not** trigger Spring's Bean Validation automatically — there is no controller-method parameter for [`@Valid`][Valid] to attach to. This module works around that with an explicit `ReviewValidator` component that runs Jakarta Bean Validation's [`Validator`][Validator] programmatically:
+In a controller, [`@Valid`][Valid] on a parameter is enough. A handler has no such parameter, so it has to start the check itself. The rules are the same annotations as elsewhere, here on `ReviewDocument`:
 
 ```java
-@Component
-public class ReviewValidator {
-    private final Validator validator;
-
-    public void validate(ReviewDocument reviewDocument) {
-        Set<ConstraintViolation<ReviewDocument>> violations = validator.validate(reviewDocument);
-        if (!violations.isEmpty()) {
-            var errorMessage = violations.stream()
-                    .map(ConstraintViolation::getMessage)
-                    .sorted()
-                    .collect(joining(","));
-            throw new ReviewDataException(errorMessage);
-        }
-    }
-}
+@NotNull(message = "Review.movieInfoId cannot be null") Long movieInfoId,
+@Min(value = 0L, message = "rating.negative : please pass a non-negative value") Double rating
 ```
 
-`ReviewDocument`'s constraints ([`@NotNull`][NotNull] on `movieInfoId`, [`@Min(0)`][Min] on `rating`) are ordinary Jakarta Validation annotations — the same annotation vocabulary as the info service's [`@NotBlank`][NotBlank]/[`@Positive`][Positive] on `MovieInfoDocument`. What differs is *who* triggers the check: in the annotation-based info service, `@Valid` on the controller parameter makes Spring do it; here, `ReviewHandler.addReview` explicitly calls `reviewValidator.validate(...)` inside a `.doOnNext(...)` step of its own pipeline. `ReviewValidator` throws a plain [`RuntimeException`][RuntimeException] (`ReviewDataException`) rather than emitting a reactive error signal directly — Reactor treats an exception thrown from within an operator's lambda the same as an explicit [`Mono.error(...)`][Mono], so it still propagates downstream as an error signal, just via a different syntax.
+`ReviewValidator` passes the review to Jakarta's [`Validator`][Validator]. If rules are broken, it throws a `ReviewDataException` with all messages. Throwing is allowed inside an operator: Reactor turns it into an error signal, and the steps below are skipped.
+
+A PUT is validated as well, after the new comment and rating have been merged into the stored review.
 
 <a id="4-global-error-handling-errorwebexceptionhandler"></a>
 ## <span style="color:hsl(16,80%,58%)">4. <a name="h-04-global-error-handling-errorwebexceptionhandler"><img src="images/icons/heading/README/04-global-error-handling-errorwebexceptionhandler.svg" height="36" align="middle" alt="Global Error Handling: ErrorWebExceptionHandler"></a></span>
 
-The info and movies services use [`@RestControllerAdvice`][RestControllerAdvice] + [`@ExceptionHandler`][ExceptionHandler] for centralized error mapping — an annotation-based mechanism that only applies to annotated controller methods. Functional routing has no controller methods for `@ExceptionHandler` to attach to, so this module instead implements Spring WebFlux's lower-level [`ErrorWebExceptionHandler`][ErrorWebExceptionHandler] SPI directly:
+[`@RestControllerAdvice`][RestControllerAdvice] handles exceptions from annotated controllers, and there are none here. This service implements the interface below it, [`ErrorWebExceptionHandler`][ErrorWebExceptionHandler], which sees every error that nobody else has handled:
 
 ```java
-@Component
-public class GlobalExceptionHandler implements ErrorWebExceptionHandler {
-    @Override
-    public Mono<Void> handle(ServerWebExchange exchange, Throwable ex) {
-        DataBufferFactory factory = exchange.getResponse().bufferFactory();
-        var buffer = factory.wrap(ex.getMessage().getBytes());
-
-        if (ex instanceof ReviewDataException) {
-            exchange.getResponse().setStatusCode(HttpStatus.BAD_REQUEST);
-        } else if (ex instanceof ReviewNotFoundException) {
-            exchange.getResponse().setStatusCode(HttpStatus.NOT_FOUND);
-        } else {
-            exchange.getResponse().setStatusCode(HttpStatus.INTERNAL_SERVER_ERROR);
+public Mono<Void> handle(ServerWebExchange exchange, Throwable ex) {
+    return switch (ex) {
+        case ReviewDataException e -> respond(exchange, HttpStatus.BAD_REQUEST, e.getMessage());
+        case ReviewNotFoundException e -> respond(exchange, HttpStatus.NOT_FOUND, e.getMessage());
+        default -> {
+            // the details belong in the log, not in the client's response
+            log.error("Unexpected error", ex);
+            yield respond(exchange, HttpStatus.INTERNAL_SERVER_ERROR, "Internal server error");
         }
-        return exchange.getResponse().writeWith(Mono.just(buffer));
-    }
+    };
 }
 ```
 
-`ErrorWebExceptionHandler` sits below the [`DispatcherHandler`][DispatcherHandler]/routing layer entirely — it intercepts *any* unhandled exception that escapes a [`RouterFunction`][RouterFunction]'s handler chain, regardless of whether the app is written functionally or with annotations. This module writes the response body directly to a [`DataBuffer`][DataBuffer] rather than returning a typed object, because at this layer there is no content-negotiation/[`HttpMessageWriter`][HttpMessageWriter] machinery available the way there is inside a normal handler method — it is working one level closer to the raw [`ServerWebExchange`][ServerWebExchange].
+At this level there is no JSON conversion, so `respond` writes the text into the response as bytes.
 
-| Exception                 | Meaning                                              | Status                      |
-|---------------------------|------------------------------------------------------|-----------------------------|
-| `ReviewDataException`     | Bean Validation failed (thrown by `ReviewValidator`) | `400 Bad Request`           |
-| `ReviewNotFoundException` | `reviewId` (or `movieInfoId`) not found in MongoDB   | `404 Not Found`             |
-| anything else             | Unexpected failure                                   | `500 Internal Server Error` |
+| Error | Status |
+|---|---|
+| `ReviewDataException`: missing body, broken rule, or a `movieInfoId` that is not a number | `400` |
+| `ReviewNotFoundException`: no such review, or no reviews for this movie | `404` |
+| errors with a status of their own, such as malformed JSON or an unknown path; Spring answers them earlier | `400`, `404`, … |
+| anything else | `500` without details |
 
 <a id="5-sse-with-sinksmanyreplaylatest"></a>
 ## <span style="color:hsl(153,80%,58%)">5. <a name="h-05-sse-with-sinks-many-replay-latest"><img src="images/icons/heading/README/05-sse-with-sinks-many-replay-latest.svg" height="36" align="middle" alt="SSE with Sinks.many().replay().latest()"></a></span>
+
+`GET /v1/reviews/stream` stays open and sends each new review as one line of JSON (NDJSON). It starts with the latest review, if there is one:
 
 ```java
 private final Sinks.Many<ReviewDocument> reviewInfoSinks = Sinks.many().replay().latest();
@@ -166,111 +155,74 @@ public Mono<ServerResponse> getReviewsStream(ServerRequest request) {
 }
 ```
 
-Contrast this with the info service's [`Sinks.many().replay().all()`][Sinks] (root README [§10](../README.md#10-server-sent-events-and-sinks)): `replay().latest()` means a *new* SSE subscriber only receives the single most-recently-emitted review, plus everything emitted after it subscribes — not the full history since service startup. This is the right choice for a "what just happened" live feed where an unbounded replay buffer would otherwise grow forever; the info service's `replay().all()`, by contrast, is appropriate when new subscribers genuinely need the full event history (e.g., an audit trail). The output format also differs from the info service: this endpoint emits `application/x-ndjson` (newline-delimited raw JSON objects), not the `text/event-stream` framing (`id`/`event`/`data`) the info service now uses.
+The info service replays its whole history instead. That is more complete, but its memory use grows with every event, while `latest()` keeps exactly one. The root README compares all kinds of sinks and explains why `publish` uses `emitNext` with a retry ([§11](../README.md#10-server-sent-events-and-sinks)).
 
 <a id="6-endpoints"></a>
 ## <span style="color:hsl(291,80%,58%)">6. <a name="h-06-endpoints"><img src="images/icons/heading/README/06-endpoints.svg" height="36" align="middle" alt="Endpoints"></a></span>
 
-| Method | Path                          | Description                                      | Body                  | Response                                        |
-|--------|-------------------------------|--------------------------------------------------|-----------------------|-------------------------------------------------|
-| POST   | `/v1/reviews`                 | Create a review                                  | `ReviewDocument` JSON | `201 Created`                                   |
-| GET    | `/v1/reviews`                 | List all reviews                                 | —                     | `200 OK` array                                  |
-| GET    | `/v1/reviews?movieInfoId=123` | Reviews for one movie                            | —                     | `200 OK` filtered array, or `404` if none exist |
-| GET    | `/v1/reviews/{reviewId}`      | Get one review by ID                             | —                     | `200 OK` or `404`                               |
-| PUT    | `/v1/reviews/{reviewId}`      | Update comment and rating                        | `ReviewDocument` JSON | `200 OK` or `404`                               |
-| DELETE | `/v1/reviews/{reviewId}`      | Delete a review                                  | —                     | `204 No Content`                                |
-| GET    | `/v1/reviews/stream`          | SSE — most recent review + live updates          | —                     | `application/x-ndjson`                          |
-| GET    | `/v1/helloworld`              | Smoke-test route, outside the `/v1/reviews` nest | —                     | `200 OK` `"helloworld"`                         |
+| Method | Path | Description | Response |
+|---|---|---|---|
+| POST | `/v1/reviews` | Create a review | `201`, `400` if invalid |
+| GET | `/v1/reviews` | All reviews | `200` array |
+| GET | `/v1/reviews?movieInfoId=1` | Reviews of one movie | `200` array, `404` if there are none, `400` if not a number |
+| GET | `/v1/reviews/{reviewId}` | One review | `200` or `404` |
+| PUT | `/v1/reviews/{reviewId}` | Change comment and rating; the movie stays the same | `200`, `400` or `404` |
+| DELETE | `/v1/reviews/{reviewId}` | Delete a review | `204` |
+| GET | `/v1/reviews/stream` | The latest review, then live ones | `application/x-ndjson` |
+| GET | `/v1/helloworld` | Shows a route outside the nest | `200` `helloworld` |
 
-`ReviewDocument` schema:
 ```json
-{
-  "reviewId": "r1",
-  "movieInfoId": 123,
-  "comment": "Excellent film",
-  "rating": 9.5
-}
+{ "reviewId": "r1", "movieInfoId": 1, "comment": "Excellent film", "rating": 9.5 }
 ```
-`rating` must be `>= 0`; `movieInfoId` must be present. `reviewId` is server-generated (MongoDB [`@Id`][Id]) — omit it on `POST`.
+
+Leave out `reviewId` in a POST and MongoDB creates one.
 
 ### <span style="color:hsl(68,80%,50%)">Example</span>
 
 ```bash
-# Prerequisite: MongoDB running (see root docker-compose.yml)
+curl -N http://localhost:8081/v1/reviews/stream      # terminal A: prints nothing until a review exists
 
 curl -i -X POST http://localhost:8081/v1/reviews \
   -H "Content-Type: application/json" \
   -d '{"movieInfoId":1,"comment":"Awesome Movie","rating":9.0}'
 
-curl -s "http://localhost:8081/v1/reviews?movieInfoId=1"
-
-curl -N -H "Accept: application/x-ndjson" http://localhost:8081/v1/reviews/stream
+curl "http://localhost:8081/v1/reviews?movieInfoId=1"
 ```
 
-Calling this service through the gateway (`http://localhost:8765/v1/reviews/**`) instead of its own port additionally requires a `Bearer` JWT — see the root README's [§21 Running the Project](../README.md#21-running-the-project).
+Through the gateway (port 8765) the same requests need a token ([root README §22](../README.md#21-running-the-project)).
 
 <a id="7-testing"></a>
 ## <span style="color:hsl(206,80%,58%)">7. <a name="h-07-testing"><img src="images/icons/heading/README/07-testing.svg" height="36" align="middle" alt="Testing"></a></span>
 
-```bash
-mvn test
-```
+| Test | What runs | What it checks |
+|---|---|---|
+| `unit/ReviewTest` | router, handler, validator and error handler; the repository is a mock | routes, status codes, validation, the stream |
+| `intg/…/ReviewRepositoryInt` | the repository against MongoDB in Docker | the queries |
+| `intg/…/ReviewInt` | the whole service against MongoDB in Docker | everything together |
 
-- **`unit/ReviewTest`** — plain unit test, no Spring context.
-- **`intg/.../repository/ReviewRepositoryInt`** — repository-level integration test.
-- **`intg/.../router/ReviewInt`** — full [`@SpringBootTest`][SpringBootTest] + Testcontainers integration test:
-  ```java
-  @SpringBootTest
-  @Testcontainers
-  @AutoConfigureWebTestClient
-  class ReviewInt {
-      @Container
-      @ServiceConnection
-      static MongoDBContainer mongo = new MongoDBContainer("mongo:7");
-      ...
-  }
-  ```
-  [`@ServiceConnection`][ServiceConnection] auto-configures `spring.data.mongodb.uri` to point at the Testcontainers-managed MongoDB instance — no hardcoded port in the test `application.yml`. This exercises the real [`RouterFunction`][RouterFunction] → `ReviewHandler` → `ReviewRepository` chain end to end via [`WebTestClient`][WebTestClient], against a real (containerized) MongoDB.
+`ReviewTest` uses `@WebFluxTest`, which starts the web layer only. That test slice looks for controllers and doesn't know routers and handlers, so the test has to list them:
+
+```java
+@WebFluxTest
+@ContextConfiguration(classes = {ReviewRouter.class, ReviewHandler.class, ReviewValidator.class, GlobalExceptionHandler.class})
+```
 
 <a id="8-running-this-module"></a>
 ## <span style="color:hsl(343,80%,58%)">8. <a name="h-08-running-this-module"><img src="images/icons/heading/README/08-running-this-module.svg" height="36" align="middle" alt="Running This Module"></a></span>
 
 ```bash
-# From this directory
-mvn clean package
-java -jar target/spring-reactive-service-review-0.0.1-SNAPSHOT.jar
-
-# Or from the root multi-module project
-cd .. && mvn clean package -pl spring-reactive-service-review
+# From the root of the repository, with MongoDB started by docker compose
+mvn spring-boot:run -pl spring-reactive-service-review
+mvn verify -pl spring-reactive-service-review        # tests; needs Docker
 ```
-
-This module inherits shared dependency management from the root `learning-reactive-parent` POM. See the root [`README.md`](../README.md) for the full multi-module build, the whole system's `docker-compose.yml`-based infrastructure startup, and how this service fits into the gateway-fronted architecture.
 
 <!-- Library classes mentioned above, linked to their source at the versions this project builds with. -->
 
-[DataBuffer]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-core/src/main/java/org/springframework/core/io/buffer/DataBuffer.java
-[DispatcherHandler]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-webflux/src/main/java/org/springframework/web/reactive/DispatcherHandler.java
-[ErrorWebExceptionHandler]: https://github.com/spring-projects/spring-boot/blob/v4.1.1/module/spring-boot-webflux/src/main/java/org/springframework/boot/webflux/error/ErrorWebExceptionHandler.java
-[ExceptionHandler]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-web/src/main/java/org/springframework/web/bind/annotation/ExceptionHandler.java
-[GetMapping]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-web/src/main/java/org/springframework/web/bind/annotation/GetMapping.java
-[HttpMessageWriter]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-web/src/main/java/org/springframework/http/codec/HttpMessageWriter.java
-[Id]: https://github.com/spring-projects/spring-data-commons/blob/4.1.1/src/main/java/org/springframework/data/annotation/Id.java
-[Min]: https://github.com/jakartaee/validation/blob/3.1.1/src/main/java/jakarta/validation/constraints/Min.java
-[Mono]: https://github.com/reactor/reactor-core/blob/v3.8.7/reactor-core/src/main/java/reactor/core/publisher/Mono.java
-[NotBlank]: https://github.com/jakartaee/validation/blob/3.1.1/src/main/java/jakarta/validation/constraints/NotBlank.java
-[NotNull]: https://github.com/jakartaee/validation/blob/3.1.1/src/main/java/jakarta/validation/constraints/NotNull.java
-[Positive]: https://github.com/jakartaee/validation/blob/3.1.1/src/main/java/jakarta/validation/constraints/Positive.java
-[RequestMapping]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-web/src/main/java/org/springframework/web/bind/annotation/RequestMapping.java
-[RestController]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-web/src/main/java/org/springframework/web/bind/annotation/RestController.java
-[RestControllerAdvice]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-web/src/main/java/org/springframework/web/bind/annotation/RestControllerAdvice.java
-[RouterFunction]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-webflux/src/main/java/org/springframework/web/reactive/function/server/RouterFunction.java
-[RuntimeException]: https://github.com/openjdk/jdk/blob/jdk-27-ga/src/java.base/share/classes/java/lang/RuntimeException.java
-[ServerRequest]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-webflux/src/main/java/org/springframework/web/reactive/function/server/ServerRequest.java
-[ServerResponse]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-webflux/src/main/java/org/springframework/web/reactive/function/server/ServerResponse.java
-[ServerWebExchange]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-web/src/main/java/org/springframework/web/server/ServerWebExchange.java
-[ServiceConnection]: https://github.com/spring-projects/spring-boot/blob/v4.1.1/core/spring-boot-testcontainers/src/main/java/org/springframework/boot/testcontainers/service/connection/ServiceConnection.java
-[Sinks]: https://github.com/reactor/reactor-core/blob/v3.8.7/reactor-core/src/main/java/reactor/core/publisher/Sinks.java
-[SpringBootTest]: https://github.com/spring-projects/spring-boot/blob/v4.1.1/core/spring-boot-test/src/main/java/org/springframework/boot/test/context/SpringBootTest.java
+[ErrorWebExceptionHandler]: https://github.com/spring-projects/spring-boot/blob/v4.1.2/module/spring-boot-webflux/src/main/java/org/springframework/boot/webflux/error/ErrorWebExceptionHandler.java
+[GetMapping]: https://github.com/spring-projects/spring-framework/blob/v7.0.10/spring-web/src/main/java/org/springframework/web/bind/annotation/GetMapping.java
+[RestControllerAdvice]: https://github.com/spring-projects/spring-framework/blob/v7.0.10/spring-web/src/main/java/org/springframework/web/bind/annotation/RestControllerAdvice.java
+[RouterFunction]: https://github.com/spring-projects/spring-framework/blob/v7.0.10/spring-webflux/src/main/java/org/springframework/web/reactive/function/server/RouterFunction.java
+[ServerRequest]: https://github.com/spring-projects/spring-framework/blob/v7.0.10/spring-webflux/src/main/java/org/springframework/web/reactive/function/server/ServerRequest.java
+[ServerResponse]: https://github.com/spring-projects/spring-framework/blob/v7.0.10/spring-webflux/src/main/java/org/springframework/web/reactive/function/server/ServerResponse.java
 [Valid]: https://github.com/jakartaee/validation/blob/3.1.1/src/main/java/jakarta/validation/Valid.java
 [Validator]: https://github.com/jakartaee/validation/blob/3.1.1/src/main/java/jakarta/validation/Validator.java
-[WebTestClient]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-test/src/main/java/org/springframework/test/web/reactive/server/WebTestClient.java

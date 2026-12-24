@@ -3,6 +3,7 @@ package com.learnreactiveprogramming.service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.io.IOException;
 import java.time.Instant;
 
 /**
@@ -45,15 +46,17 @@ public class DeferOperators {
     }
 
     /**
-     * Mono.fromCallable accepts a Callable that may throw a checked exception.
-     * The exception is caught and turned into an onError signal — safer than
-     * wrapping in try/catch inside Mono.just().
+     * Mono.fromCallable runs a Callable at subscription time.  A Callable may throw a
+     * checked exception (IOException, SQLException, ...), see fromCallableThrowing().
      */
     public Mono<String> fromCallable() {
+        return Mono.fromCallable(() -> "from-callable");
+    }
+
+    /** The checked exception becomes an onError signal, so no try/catch is needed. */
+    public Mono<String> fromCallableThrowing() {
         return Mono.fromCallable(() -> {
-            // Could throw IOException, SQLExcepton, etc.
-            if (Math.random() < 0) throw new Exception("checked!");
-            return "from-callable";
+            throw new IOException("disk unavailable");
         });
     }
 

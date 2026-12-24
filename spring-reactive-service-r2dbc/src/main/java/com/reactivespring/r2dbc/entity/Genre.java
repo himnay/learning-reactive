@@ -14,8 +14,7 @@ public record Genre(
         String description,
         @CreatedDate LocalDateTime createdAt
 ) {
-    // Compact constructor for creating new instances without an ID (before insert)
-    /** Returns the of. */
+    /** A new genre without an id; the database assigns one on insert. */
     public static Genre of(String name, String description) {
         return new Genre(null, name, description, null);
     }

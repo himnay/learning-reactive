@@ -32,6 +32,7 @@ class GatewayCanaryProfileTest {
                 .containsExactly(
                         tuple("movie-info-sse", -2),
                         tuple("movie-review-sse", -2),
+                        tuple("movies-stream", -2),
                         tuple("movie-info-canary-v2", -1),
                         tuple("movie-info-stable", -1));
         assertThat(gatewayProperties.getRoutes())

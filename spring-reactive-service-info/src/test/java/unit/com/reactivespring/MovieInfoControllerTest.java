@@ -15,13 +15,16 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 import reactor.test.StepVerifier;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -63,7 +66,7 @@ class MovieInfoControllerTest {
         var responseBody = webTestClient.get().uri("/v1/flux").exchange()
                 .expectStatus().is2xxSuccessful()
                 .returnResult(Integer.class).getResponseBody();
-        StepVerifier.create(responseBody).expectNext(1, 2, 3).expectComplete();
+        StepVerifier.create(responseBody).expectNext(1, 2, 3).verifyComplete();
     }
 
     @Test
@@ -96,6 +99,36 @@ class MovieInfoControllerTest {
         webTestClient.get().uri("/v1/movieInfos").exchange()
                 .expectStatus().is2xxSuccessful()
                 .expectBodyList(MovieInfoDocument.class).hasSize(3);
+    }
+
+    @Test
+    @DisplayName("GET /v1/movieInfos?year=abc — 400, not 500")
+    void nonNumericYearIsABadRequest() {
+        webTestClient.get().uri("/v1/movieInfos?year=abc").exchange()
+                .expectStatus().isBadRequest();
+    }
+
+    @Test
+    @DisplayName("Movies created at the same moment all reach the stream")
+    void concurrentPostsAllReachTheStream() {
+        int movies = 200;
+        when(movieInfoService.createMovieInfo(any())).thenAnswer(call -> Mono.just(call.getArgument(0)));
+        when(outboxService.saveEvent(anyString(), anyString(), anyString())).thenReturn(Mono.empty());
+
+        Flux.range(1, movies)
+                .flatMap(i -> Mono.fromRunnable(() -> webTestClient.post().uri("/v1/movieInfo")
+                                .bodyValue(new MovieInfoDocument("concurrent-" + i, "Movie " + i, 2005, List.of("Actor"), null))
+                                .exchange().expectStatus().isCreated())
+                        .subscribeOn(Schedulers.boundedElastic()), 8)
+                .blockLast();
+
+        StepVerifier.create(webTestClient.get().uri("/v1/movieInfo/stream").exchange()
+                        .returnResult(MovieInfoDocument.class).getResponseBody()
+                        // the sink also replays movies that other tests have created
+                        .filter(movie -> movie.movieInfoId().startsWith("concurrent-")))
+                .expectNextCount(movies)
+                .thenCancel()
+                .verify(Duration.ofSeconds(5));
     }
 
     @Test
@@ -145,9 +178,8 @@ class MovieInfoControllerTest {
                         .bodyValue(movieInfo).exchange()
                         .expectStatus().is2xxSuccessful()
                         .returnResult(MovieInfoDocument.class).getResponseBody())
-                .expectNextMatches(doc -> doc.movieInfoId().contains("abc"))
-                .expectNextMatches(doc -> doc.name().equals("Dark Knight Rises 2"))
-                .expectComplete();
+                .expectNext(movieInfo)
+                .verifyComplete();
     }
 
     @Test

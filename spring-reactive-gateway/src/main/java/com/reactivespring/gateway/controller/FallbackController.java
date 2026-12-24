@@ -26,7 +26,7 @@ public class FallbackController {
     /** Returns the movie info fallback. */
     @RequestMapping("/movieInfo")
     public Mono<ResponseEntity<String>> movieInfoFallback() {
-        log.warn("Circuit breaker open — Movie Info Service unavailable");
+        log.warn("Movie Info Service call failed or its circuit is open: answering with the fallback");
         return Mono.just(ResponseEntity
                 .status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body("Movie Info Service is temporarily unavailable. Please try again later."));
@@ -35,7 +35,7 @@ public class FallbackController {
     /** Returns the reviews fallback. */
     @RequestMapping("/reviews")
     public Mono<ResponseEntity<String>> reviewsFallback() {
-        log.warn("Circuit breaker open — Reviews Service unavailable");
+        log.warn("Reviews Service call failed or its circuit is open: answering with the fallback");
         return Mono.just(ResponseEntity
                 .status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body("Reviews Service is temporarily unavailable. Please try again later."));
@@ -44,7 +44,7 @@ public class FallbackController {
     /** Returns the movies fallback. */
     @RequestMapping("/movies")
     public Mono<ResponseEntity<String>> moviesFallback() {
-        log.warn("Circuit breaker open — Movies Service unavailable");
+        log.warn("Movies Service call failed or its circuit is open: answering with the fallback");
         return Mono.just(ResponseEntity
                 .status(HttpStatus.SERVICE_UNAVAILABLE)
                 .body("Movies Service is temporarily unavailable. Please try again later."));

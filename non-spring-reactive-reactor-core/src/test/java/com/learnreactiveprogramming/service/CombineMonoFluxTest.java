@@ -6,6 +6,8 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 
+import java.time.Duration;
+
 class CombineMonoFluxTest {
 
     private CombineMonoFlux combineMonoFlux = new CombineMonoFlux();
@@ -43,28 +45,19 @@ class CombineMonoFluxTest {
     @Test
     @DisplayName("merge() two flux stream using static method")
     void mergeFluxStreamTest() {
-        Flux<String> concatFlux = combineMonoFlux.mergeFluxStreamPublisher();
-
-        StepVerifier.create(concatFlux)
-                .expectNext("A", "B", "C", "D", "E", "F", "G", "H")
-                .expectError();
-
-        StepVerifier.create(concatFlux)
-                .expectNextCount(8)
+        // One source ticks every 100ms, the other every 120ms: items come out in arrival order
+        StepVerifier.withVirtualTime(combineMonoFlux::mergeFluxStreamPublisher)
+                .thenAwait(Duration.ofSeconds(1))
+                .expectNext("A", "E", "B", "F", "C", "G", "D", "H")
                 .verifyComplete();
     }
 
     @Test
     @DisplayName("mergeWith() two flux stream using instance method")
     void mergeWithFluxStreamTest() {
-        Flux<String> concatFlux = combineMonoFlux.mergeWithFluxStreamPublisher();
-
-        StepVerifier.create(concatFlux)
-                .expectNext("A", "B", "C", "D", "E", "F", "G", "H")
-                .expectError();
-
-        StepVerifier.create(concatFlux)
-                .expectNextCount(8)
+        StepVerifier.withVirtualTime(combineMonoFlux::mergeWithFluxStreamPublisher)
+                .thenAwait(Duration.ofSeconds(1))
+                .expectNext("A", "E", "B", "F", "C", "G", "D", "H")
                 .verifyComplete();
     }
 
@@ -81,14 +74,11 @@ class CombineMonoFluxTest {
     @Test
     @DisplayName("mergeSequential() two flux stream using instance method")
     void mergeSequentialFluxStreamTest() {
-        Flux<String> mergeSequentialFlux = combineMonoFlux.mergeSequentialFluxStreamPublisher();
-
-        StepVerifier.create(mergeSequentialFlux)
+        // Same timing as merge(), and both sources run at once, but the output keeps source order.
+        // The second source finishes at 480ms; one after the other would need 400ms + 480ms.
+        StepVerifier.withVirtualTime(combineMonoFlux::mergeSequentialFluxStreamPublisher)
+                .thenAwait(Duration.ofMillis(480))
                 .expectNext("A", "B", "C", "D", "E", "F", "G", "H")
-                .expectError();
-
-        StepVerifier.create(mergeSequentialFlux)
-                .expectNextCount(8)
                 .verifyComplete();
     }
 

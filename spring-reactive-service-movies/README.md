@@ -1,6 +1,6 @@
 # <span style="color:hsl(177,80%,58%)">spring-reactive-service-movies</span>
 
-A pure **aggregation** service — it owns no database. Its only job is to make two non-blocking HTTP calls to two other services (`spring-reactive-service-info` and `spring-reactive-service-review`) and combine their responses into a single `Movie` object. It exists in this repo specifically to demonstrate **WebClient**-based reactive fan-out: how to compose two independent, non-blocking network calls without ever parking a thread while waiting for either one.
+A client that shows a movie page needs the movie *and* its reviews, but they belong to two different services. This service makes both calls, joins the answers and returns one `Movie`. It is the module to read for **WebClient**: parallel calls, typed errors, retries and timeouts.
 
 ```
 Port:              8082
@@ -8,7 +8,7 @@ MovieInfo service: http://localhost:8080  (spring-reactive-service-info)
 Reviews service:   http://localhost:8081  (spring-reactive-service-review)
 ```
 
-This document assumes you've read the root [`README.md`](../README.md) for the general reactive-programming background (Reactive Streams, [`Mono`][Mono]/[`Flux`][Flux], backpressure, why non-blocking I/O matters). What follows is specific to what this module does and how its code is organized.
+The basics ([`Mono`][Mono], [`Flux`][Flux], why nothing blocks) are in the root [`README.md`](../README.md).
 
 ---
 
@@ -33,7 +33,7 @@ This document assumes you've read the root [`README.md`](../README.md) for the g
 <a id="1-why-this-module-has-no-database"></a>
 ## <span style="color:hsl(92,80%,58%)">1. <a name="h-01-why-this-module-has-no-database"><img src="images/icons/heading/README/01-why-this-module-has-no-database.svg" height="36" align="middle" alt="Why This Module Has No Database"></a></span>
 
-Every other Spring service in this repo (info, review, r2dbc) owns a datastore. This one deliberately does not — it is a **composition layer**. In a real system this pattern shows up as a BFF (Backend-For-Frontend) or an aggregation microservice: it doesn't duplicate data, it fetches from the services that own it and assembles a response shaped for a specific client need (here: "give me a movie with all of its reviews in one call"). Because it holds no state of its own, this is also the simplest module in the repo to reason about — everything it does is either an inbound HTTP request or an outbound [`WebClient`][WebClient] call.
+The other services own data. This one only combines it. Storing a copy of the movies here would mean keeping two copies in step, so it asks the owners each time instead. In a larger system this role is called an **aggregator**, or a *backend for frontend* if it serves one particular user interface.
 
 <a id="2-architecture"></a>
 ## <span style="color:hsl(230,80%,58%)">2. <a name="h-02-architecture"><img src="images/icons/heading/README/02-architecture.svg" height="36" align="middle" alt="Architecture"></a></span>
@@ -41,151 +41,114 @@ Every other Spring service in this repo (info, review, r2dbc) owns a datastore. 
 ```mermaid
 flowchart LR
     Client(["Client"])
-    Client -->|"GET /v1/movies/{id}"| Controller["MoviesController<br/>(implements MoviesApi)"]
+    Client -->|"GET /v1/movies/{id}"| Controller["MoviesController"]
     Controller --> InfoClient["MovieInfoRestClient"]
     Controller --> ReviewClient["ReviewRestClient"]
-    InfoClient -->|"WebClient GET<br/>:8080/v1/movieInfo/{id}"| Info[("spring-reactive-service-info")]
-    ReviewClient -->|"WebClient GET<br/>:8081/v1/reviews?movieInfoId={id}"| Review[("spring-reactive-service-review")]
-    Controller --> Movie["Movie(movieInfo, reviewList)"]
-    Movie --> Client
+    InfoClient -->|"GET /v1/movieInfo/{id}"| Info["Info service :8080"]
+    ReviewClient -->|"GET /v1/reviews?movieInfoId={id}"| Review["Review service :8081"]
 ```
 
-**Code organization:**
-
-| Piece            | Class                                                   | Responsibility                                                                                                         |
-|------------------|---------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------|
-| HTTP contract    | `api/MoviesApi`                                         | [`@RequestMapping`][RequestMapping]-annotated interface — the only place HTTP annotations live                         |
-| Controller       | `controller/MoviesController`                           | Implements `MoviesApi`, holds zero annotations of its own, orchestrates the two clients                                |
-| Outbound clients | `client/MovieInfoRestClient`, `client/ReviewRestClient` | One [`WebClient`][WebClient]-based class per downstream dependency, each owning its own error mapping and retry policy |
-| Domain records   | `entity/MovieInfo`, `entity/Review`, `entity/Movie`     | Immutable Java records — `Movie` is the composed response, `MovieInfo`/`Review` mirror the upstream services' shapes   |
-| Error mapping    | `exception/*`, `handler/GlobalExceptionHandler`         | Typed exceptions per failure mode, mapped to HTTP statuses by a [`@RestControllerAdvice`][RestControllerAdvice]        |
-| WebClient bean   | `config/WebClientConfig`                                | A single unconfigured `WebClient.builder().build()` shared by both clients                                             |
-
-This mirrors the **interface-first API** pattern used by the info service ([root README §6, Module 2](../README.md#module-2-spring-reactive-service-info)): `MoviesApi` owns the `@RequestMapping`/[`@GetMapping`][GetMapping] annotations and return types ([`Mono<ResponseEntity<Movie>>`][Mono], [`Flux<MovieInfo>`][Flux]), and `MoviesController` is a plain implementation class. This keeps the controller trivially unit-testable — you can construct it with mock clients and call its methods directly with no web context needed.
+| Piece | Class | Responsibility |
+|---|---|---|
+| HTTP contract | `api/MoviesApi` | interface with all mapping annotations |
+| Controller | `controller/MoviesController` | starts both calls and joins the results |
+| Clients | `client/MovieInfoRestClient`, `client/ReviewRestClient` | one per service, each with its own error mapping and retry |
+| WebClient | `config/WebClientConfig` | shared by both clients: 1 s to connect, 5 s to wait for a response |
+| Records | `entity/` | `MovieInfo` and `Review` as the services send them, `Movie` as this one answers |
+| Errors | `exception/`, `handler/GlobalExceptionHandler` | typed exceptions and the HTTP status for each |
 
 <a id="3-the-aggregation-pipeline"></a>
 ## <span style="color:hsl(7,80%,58%)">3. <a name="h-03-the-aggregation-pipeline"><img src="images/icons/heading/README/03-the-aggregation-pipeline.svg" height="36" align="middle" alt="The Aggregation Pipeline"></a></span>
 
-`MoviesController.retrieveMovieById` is the whole service in one method:
+`MoviesController.retrieveMovieById` is the heart of the service:
 
 ```java
-@Override
-public Mono<ResponseEntity<Movie>> retrieveMovieById(String movieId) {
-    return movieInfoRestClient.retrieveMovieInfo(movieId)
-            // Fan-out: fetch reviews once movie info arrives
-            .flatMap(movieInfo ->
-                    reviewRestClient.retrieveReviews(movieId)
-                            .collectList()
-                            .map(reviews -> ResponseEntity.ok(new Movie(movieInfo, reviews)))
-            )
-            .switchIfEmpty(Mono.just(ResponseEntity.<Movie>notFound()
-                    .header("X-Reason", "No movie info found for id: " + movieId)
-                    .build()));
-}
+Mono<MovieInfo> movieInfoMono = movieInfoRestClient.retrieveMovieInfo(movieId);
+Mono<List<Review>> reviewsMono = reviewRestClient.retrieveReviews(movieId).collectList();
+
+return Mono.zip(movieInfoMono, reviewsMono)
+        .map(tuple -> ResponseEntity.ok(new Movie(tuple.getT1(), tuple.getT2())))
+        .switchIfEmpty(Mono.just(ResponseEntity.<Movie>notFound()
+                .header("X-Reason", "No movie info found for id: " + movieId)
+                .build()));
 ```
 
-Three operators do all the work:
+Read it in this order:
 
-- **`flatMap`** subscribes to the [`Mono<MovieInfo>`][Mono] from `movieInfoRestClient`, and once it emits, uses that value to build the *next* publisher (`reviewRestClient.retrieveReviews(...)`) — the classic "do something async, then do something else async with the result" composition. No blocking `.get()`/`.join()` anywhere; the whole chain is a description of work that only executes on subscription (which Spring WebFlux does automatically when the controller method returns).
-- **`collectList()`** turns the [`Flux<Review>`][Flux] into a `Mono<List<Review>>` so it can be combined into a single `Movie` record — a `Movie` holds a materialized list of reviews, not a lazy stream.
-- **`switchIfEmpty`** provides the 404 branch: if `retrieveMovieInfo` completes without emitting (movie not found upstream — see [§5](#5-webclient-error-handling-and-typed-exceptions) for how a 404 from the info service becomes an *empty* `Mono` rather than an error here), the fallback publisher runs instead, returning a `404` with an `X-Reason` header explaining why.
+1. The first two lines describe the two calls. Nothing is sent yet.
+2. `collectList()` turns the stream of reviews into one list. For a movie without reviews that is an empty list, not an empty `Mono`.
+3. [`Mono.zip`][Mono] subscribes to both, which sends both requests. When both answers are there, it hands them on as a pair, a [`Tuple2`][Tuple2].
+4. `map` builds the response.
+5. `switchIfEmpty` covers the case that the info service answers successfully but without a movie. The usual "not found" is an error and is handled in [§5](#5-webclient-error-handling-and-typed-exceptions).
 
 <a id="4-sequential-vs-parallel-fan-out"></a>
 ## <span style="color:hsl(145,80%,58%)">4. <a name="h-04-sequential-vs-parallel-fan-out"><img src="images/icons/heading/README/04-sequential-vs-parallel-fan-out.svg" height="36" align="middle" alt="Sequential vs. Parallel Fan-Out"></a></span>
 
-The pipeline above is **sequential fan-out**: `reviewRestClient.retrieveReviews(...)` is only invoked *after* `movieInfoRestClient.retrieveMovieInfo(...)` completes, because it lives inside the `flatMap`'s lambda. The two HTTP calls do not overlap in time.
+The same result could be written with `flatMap`: fetch the movie, and inside `flatMap` fetch the reviews. Then the second request starts only after the first has been answered, and the waiting times **add up**. With `zip` they **overlap**, and the slower call alone decides how long it takes.
 
 ```mermaid
 sequenceDiagram
     participant C as MoviesController
-    participant Info as service-info :8080
-    participant Rev as service-review :8081
+    participant Info as Info service
+    participant Rev as Review service
 
-    Note over C: As shipped — sequential
-    C->>Info: WebClient GET /v1/movieInfo/{id}
-    Info-->>C: 200 MovieInfo
-    C->>Rev: WebClient GET /v1/reviews?movieInfoId={id}
-    Rev-->>C: 200 Review[]
-```
-
-Since neither call depends on the other's *result* (only `Movie`'s construction needs both), a **parallel** version is possible and is a natural next step for this pipeline:
-
-```java
-// Parallel alternative — both HTTP calls fire at the same time
-Mono.zip(
-    movieInfoRestClient.retrieveMovieInfo(movieId),
-    reviewRestClient.retrieveReviews(movieId).collectList()
-).map(tuple -> new Movie(tuple.getT1(), tuple.getT2()));
-```
-
-```mermaid
-sequenceDiagram
-    participant C as MoviesController
-    participant Info as service-info :8080
-    participant Rev as service-review :8081
-
-    Note over C: Mono.zip alternative — parallel
+    Note over C: WebFlux subscribes,<br/>zip subscribes to both calls
     par
-        C->>Info: WebClient GET /v1/movieInfo/{id}
-        Info-->>C: 200 MovieInfo
+        C->>Info: GET /v1/movieInfo/1
+        Info-->>C: 200, the movie
     and
-        C->>Rev: WebClient GET /v1/reviews?movieInfoId={id}
-        Rev-->>C: 200 Review[]
+        C->>Rev: GET /v1/reviews?movieInfoId=1
+        Rev-->>C: 200, the reviews
     end
-    Note over C: Mono.zip waits for both, then combines
+    Note over C: zip has both: build the Movie
 ```
 
-[`Mono.zip`][Mono] subscribes to both source publishers immediately and only emits once *both* have completed, pairing their results into a [`Tuple2`][Tuple2]. The trade-off: `zip` propagates the *first* error from either source immediately (cancelling the other in-flight call), whereas the sequential version never even attempts the reviews call if movie info fails — a reasonable choice either way depending on whether you'd rather fail fast or fail minimally.
+| | `flatMap`, one after the other | `Mono.zip`, both at once |
+|---|---|---|
+| Time | first call + second call | the slower of the two |
+| If the movie doesn't exist | the reviews are never requested | the review call is already under way and gets cancelled |
+| Use it when | the second call needs a result of the first | the calls are independent |
+
+Here both calls need only the id from the request, so `zip` fits.
 
 <a id="5-webclient-error-handling-and-typed-exceptions"></a>
 ## <span style="color:hsl(282,80%,58%)">5. <a name="h-05-webclient-error-handling-and-typed-exceptions"><img src="images/icons/heading/README/05-webclient-error-handling-and-typed-exceptions.svg" height="36" align="middle" alt="WebClient Error Handling and Typed Exceptions"></a></span>
 
-Both `MovieInfoRestClient` and `ReviewRestClient` use `.onStatus(...)` to intercept HTTP error responses *before* the body is deserialized, mapping them to typed, module-specific exceptions:
+Each client turns HTTP errors into its own exceptions before the body is read:
 
 ```java
-webClient.get()
-    .uri(movieInfoUrl + "/{movieInfoId}", movieId)
-    .retrieve()
-    .onStatus(HttpStatusCode::is4xxClientError, response -> {
-        if (response.statusCode().equals(HttpStatus.NOT_FOUND)) {
-            return Mono.error(new MoviesInfoClientException(
-                    "No movie info found for id: " + movieId, response.statusCode().value()));
-        }
-        return response.bodyToMono(String.class)
-                .flatMap(msg -> Mono.error(new MoviesInfoClientException(msg, response.statusCode().value())));
-    })
-    .onStatus(HttpStatusCode::is5xxServerError, response ->
-            response.bodyToMono(String.class)
-                    .flatMap(msg -> Mono.error(new MoviesInfoServerException("Server error in MovieInfoService: " + msg))))
-    .bodyToMono(MovieInfo.class)
-```
-
-Four exception types, one per client × failure class:
-
-| Exception                   | Thrown when                                        | Retried?                                | Mapped HTTP status (`GlobalExceptionHandler`)             |
-|-----------------------------|----------------------------------------------------|-----------------------------------------|-----------------------------------------------------------|
-| `MoviesInfoClientException` | Info service returns 4xx                           | No                                      | The upstream's own status code (carried on the exception) |
-| `MoviesInfoServerException` | Info service returns 5xx                           | Yes                                     | `500 Internal Server Error`                               |
-| `ReviewsClientException`    | Review service returns 4xx (except 404, see below) | No                                      | `400 Bad Request`                                         |
-| `ReviewsServerException`    | Review service returns 5xx                         | No (no retry configured on this client) | `500 Internal Server Error`                               |
-
-**Asymmetry worth noting:** `ReviewRestClient` treats a `404` from the review service as [`Mono.empty()`][Mono] rather than an error —
-
-```java
+.retrieve()
 .onStatus(HttpStatusCode::is4xxClientError, response -> {
     if (response.statusCode().equals(HttpStatus.NOT_FOUND)) {
-        return Mono.empty();
+        return Mono.just(new MoviesInfoClientException(
+                "No movie info found for id: " + movieId, HttpStatus.NOT_FOUND.value()));
     }
-    ...
+    return clientError(response);
 })
+.onStatus(HttpStatusCode::is5xxServerError, MovieInfoRestClient::serverError)
 ```
 
-— which reflects a real domain decision: "this movie has no reviews yet" is not a failure, whereas "this movie doesn't exist" (from the info service) is. The same HTTP status code (`404`) is handled two different ways by two different clients in the same request, purely because what it *means* differs per upstream service.
+The type then decides what happens next:
+
+| Exception | When | Retried? | Answer to the client |
+|---|---|---|---|
+| `MoviesInfoClientException` | info service answers 4xx | no | the same status, so a 404 stays a 404 |
+| `MoviesInfoServerException` | info service answers 5xx | yes | `500` |
+| `ReviewsClientException` | review service answers 4xx, except 404 | no | `400` |
+| `ReviewsServerException` | review service answers 5xx | yes | `500` |
+
+**The same 404 means two things.** From the info service it means that the movie doesn't exist, and the client must know. From the review service it means that nobody has written a review yet, which is normal. `ReviewRestClient` therefore replaces that error with an empty stream:
+
+```java
+.onErrorResume(WebClientResponseException.NotFound.class, ex -> Flux.empty())
+```
+
+**An error without a body needs care.** The `onStatus` handler returns a `Mono` with the exception, and WebClient reads an *empty* one as "no error after all". `response.bodyToMono(String.class)` is empty when the error response has no body, so a 500 would look like a success. `ErrorMessages.of` supplies a default text for that case.
 
 <a id="6-retry-with-exponential-backoff"></a>
 ## <span style="color:hsl(60,80%,50%)">6. <a name="h-06-retry-with-exponential-backoff"><img src="images/icons/heading/README/06-retry-with-exponential-backoff.svg" height="36" align="middle" alt="Retry with Exponential Backoff"></a></span>
 
-Only `MovieInfoRestClient.retrieveMovieInfo` retries, and only on `MoviesInfoServerException` (5xx):
+Both clients repeat a call that failed with a 5xx:
 
 ```java
 .retryWhen(Retry.backoff(3, Duration.ofSeconds(1))
@@ -193,137 +156,123 @@ Only `MovieInfoRestClient.retrieveMovieInfo` retries, and only on `MoviesInfoSer
         .onRetryExhaustedThrow((spec, signal) -> signal.failure()))
 ```
 
-```
-Call 1 fails (5xx) → wait ~1s → Call 2 fails → wait ~2s → Call 3 fails → wait ~4s → Call 4 fails → propagate original exception
-```
+[`Retry.backoff`][Retry] waits about one, two and four seconds before the three repetitions. The root README explains why the pauses grow and what the last line does ([§12](../README.md#11-webclient--reactive-http)).
 
-[`Retry.backoff(3, Duration.ofSeconds(1))`][Retry] retries up to 3 times with exponentially increasing delay starting at 1 second. The `.filter(...)` ensures only server errors trigger a retry — a `MoviesInfoClientException` (4xx, meaning the request itself was bad) is never retried, because resending the same bad request will never succeed. `.onRetryExhaustedThrow` ensures that once retries are exhausted, the caller sees the *original* exception rather than Reactor's generic [`Exceptions.RetryExhaustedException`][Exceptions] wrapper — useful because `GlobalExceptionHandler` pattern-matches on the specific exception types, not a generic wrapper.
+A client may therefore wait more than seven seconds for an error. The gateway allows this route ten seconds and adds no retry of its own.
 
-`ReviewRestClient` has no `retryWhen` at all — a design choice consistent with the "missing reviews are not fatal" philosophy from [§5](#5-webclient-error-handling-and-typed-exceptions): retrying an optional, best-effort call adds latency without a correspondingly strong justification.
+Only 5xx answers are retried. A service that can't be reached, or that doesn't answer within five seconds, is not asked again.
 
 <a id="7-the-sse-proxy-endpoint"></a>
 ## <span style="color:hsl(197,80%,58%)">7. <a name="h-07-the-sse-proxy-endpoint"><img src="images/icons/heading/README/07-the-sse-proxy-endpoint.svg" height="36" align="middle" alt="The SSE Proxy Endpoint"></a></span>
 
-`GET /v1/movies/stream` re-publishes the info service's live movie-info stream, proxied through this module:
+`GET /v1/movies/stream` passes on the live stream of the info service:
 
 ```java
-// MoviesApi
-@GetMapping(value = "/stream", produces = MediaType.APPLICATION_NDJSON_VALUE)
-Flux<MovieInfo> getMovieInfoStream();
-
-// MovieInfoRestClient
 public Flux<MovieInfo> retrieveMovieInfoStream() {
     return webClient.get()
             .uri(movieInfoUrl + "/stream")
-            // the shared client's 5s responseTimeout is the maximum gap between reads; an SSE
-            // stream is silent until its next event, so lift it (0 = off) for this request
             .httpRequest(request -> request.<HttpClientRequest>getNativeRequest()
                     .responseTimeout(Duration.ZERO))
             .retrieve()
-            .onStatus(...)
+            // … onStatus as above
             .bodyToFlux(MovieInfo.class)
-            .repeat()   // resubscribe indefinitely if the upstream stream ever completes
-            .log();
+            .repeatWhen(completions -> completions.delayElements(Duration.ofSeconds(1)));
 }
 ```
 
-Two details worth understanding:
+- **The format changes on the way.** The info service sends Server-Sent Events. `bodyToFlux(MovieInfo.class)` takes the movie out of each event, and this service sends it on as one line of JSON ([root README §11](../README.md#10-server-sent-events-and-sinks)).
+- **The five-second timeout is switched off** for this call. It limits the silence between two reads, and a live stream is silent until something happens.
+- **`repeatWhen` connects again** a second after the info service has closed the stream normally. A plain `repeat()` would do so immediately, in a tight loop if each new stream ended at once. An error, such as a lost connection, still ends the stream, because `repeatWhen` reacts only to completion.
 
-- **Format translation.** The info service's own `/v1/movieInfo/stream` emits real `text/event-stream` SSE frames ([`ServerSentEvent<MovieInfoDocument>`][ServerSentEvent] — see the root README's [§10](../README.md#10-server-sent-events-and-sinks)). [`WebClient.bodyToFlux(MovieInfo.class)`][WebClient] (target type is the plain DTO, not `ServerSentEvent<T>`) decodes just the `data:` payload of each frame into a `MovieInfo`. This module's own endpoint then re-encodes that [`Flux<MovieInfo>`][Flux] as `application/x-ndjson` (newline-delimited JSON) rather than SSE — so a client of *this* module sees a different wire format than a client hitting the info service directly.
-- **`.repeat()`** resubscribes to the upstream `WebClient` call if it ever completes, so a transient upstream disconnect doesn't permanently end this module's own stream. There is no backoff on `.repeat()` here, unlike the retry policy on `retrieveMovieInfo` — a rapid disconnect/reconnect loop against a downed info service would resubscribe immediately and repeatedly.
+Every new connection to the info service starts with its whole history ([`ServerSentEvent`][ServerSentEvent] stream from a replaying sink), so after a reconnect a client sees older movies again.
 
 <a id="8-a-real-gotcha-release_date-vs-releasedate"></a>
 ## <span style="color:hsl(335,80%,58%)">8. <a name="h-08-a-real-gotcha-release-date-vs-releasedate"><img src="images/icons/heading/README/08-a-real-gotcha-release-date-vs-releasedate.svg" height="36" align="middle" alt="A Real Gotcha: release_date vs releaseDate"></a></span>
 
-`MovieInfo` (this module's own view of a movie, populated by deserializing the info service's JSON response) is declared as:
+In JSON the release date is called `release_date`, in Java `releaseDate`. [`@JsonProperty`][JsonProperty] connects the two names:
 
 ```java
-public record MovieInfo(
-        String movieInfoId,
-        @NotBlank String name,
-        @NotNull @Positive Integer year,
-        @NotNull List<@NotBlank String> cast,
-        @JsonProperty("release_date") LocalDate releaseDate
-) {}
+@JsonProperty("release_date") LocalDate releaseDate
 ```
 
-[`@JsonProperty("release_date")`][JsonProperty] tells Jackson to read/write this field under the JSON key `release_date` (snake_case). But `spring-reactive-service-info`'s own `MovieInfoDocument` has **no** `@JsonProperty` on its `releaseDate` field, so the info service actually serializes it as `releaseDate` (camelCase, Jackson's default). That means a real response from `GET http://localhost:8080/v1/movieInfo/{id}` — `{"releaseDate": "2008-07-18", ...}` — does **not** populate `MovieInfo.releaseDate` when deserialized here: Jackson looks for a `release_date` key, doesn't find one, and leaves the field `null`.
+Two services exchange this field, so **both** records need the annotation: `MovieInfoDocument` in the info service and `MovieInfo` here. For a while only this one had it. The info service then sent `releaseDate`, this service looked for `release_date`, and Jackson left the field `null`. No exception, no log line; the date was simply missing.
 
-This is a genuine inconsistency between how the two services model the same field, not a documentation error — it is worth knowing if you extend this module and wonder why a movie's release date always comes back `null` in the aggregated `Movie` response. The fix, if you want one, is either to drop `@JsonProperty("release_date")` from this module's `MovieInfo` record (matching the info service's actual camelCase output) or to add a matching `@JsonProperty` to `MovieInfoDocument` — but as shipped, neither side has been changed to match the other.
+If a field is always `null` after a call between services, compare the JSON on the wire with the names both sides expect.
 
 <a id="9-endpoints"></a>
 ## <span style="color:hsl(112,80%,58%)">9. <a name="h-09-endpoints"><img src="images/icons/heading/README/09-endpoints.svg" height="36" align="middle" alt="Endpoints"></a></span>
 
-| Method | Path                   | Description                                               | Response                                               |
-|--------|------------------------|-----------------------------------------------------------|--------------------------------------------------------|
-| `GET`  | `/v1/movies/{id}`      | Aggregate movie info + reviews for one movie              | `200 OK` `Movie` JSON, or `404` with `X-Reason` header |
-| `GET`  | `/v1/movies/stream`    | NDJSON proxy of the info service's live movie-info stream | `application/x-ndjson`                                 |
-| `GET`  | `/actuator/health`     | Health check                                              | `200 OK`                                               |
-| `GET`  | `/actuator/prometheus` | Prometheus scrape endpoint                                | `text/plain`                                           |
+| Method | Path | Description | Response |
+|---|---|---|---|
+| GET | `/v1/movies/{id}` | A movie with its reviews | `200`; `404` if unknown; `400` if the id is not a number |
+| GET | `/v1/movies/stream` | The live stream of the info service | `application/x-ndjson` |
+| GET | `/actuator/health` | Health check | `200` |
+| GET | `/actuator/prometheus` | Metrics | text |
 
-`Movie` schema:
+The `400` comes from the review service, which stores the movie id as a number. A movie with an id generated by MongoDB can't have reviews, so this service can't show it.
+
 ```json
 {
-  "movieInfo": { "movieInfoId": "1", "name": "Batman Begins", "year": 2005, "cast": ["Christian Bale"], "releaseDate": null },
+  "movieInfo": { "movieInfoId": "1", "name": "Batman Begins", "year": 2005, "cast": ["Christian Bale"], "release_date": "2005-06-15" },
   "reviewList": [ { "reviewId": "r1", "movieInfoId": 1, "comment": "Awesome Movie", "rating": 9.0 } ]
 }
 ```
-(`releaseDate` is shown as `null` here deliberately — see [§8](#8-a-real-gotcha-release_date-vs-releasedate).)
 
 ### <span style="color:hsl(250,80%,58%)">Example — calling the services directly (bypassing the gateway)</span>
 
-```bash
-# Prerequisite: start the info service (8080) and review service (8081) first,
-# and MongoDB (see root docker-compose.yml)
+MongoDB, the info service and the review service must be running ([root README §22](../README.md#21-running-the-project)).
 
-# POST a movie info — note the info service expects "releaseDate", not "release_date"
+```bash
 curl -i -X POST http://localhost:8080/v1/movieInfo \
   -H "Content-Type: application/json" \
-  -d '{"name":"Batman Begins","year":2005,"cast":["Christian Bale"],"releaseDate":"2005-06-15"}'
+  -d '{"movieInfoId":"1","name":"Batman Begins","year":2005,"cast":["Christian Bale"],"release_date":"2005-06-15"}'
 
-# POST a review, referencing that movie's id from the response above
 curl -i -X POST http://localhost:8081/v1/reviews \
   -H "Content-Type: application/json" \
   -d '{"movieInfoId":1,"comment":"Awesome Movie","rating":9.0}'
 
-# GET the aggregated movie from this module
-curl -i http://localhost:8082/v1/movies/1
-
-# NDJSON stream
-curl -N -H "Accept: application/x-ndjson" http://localhost:8082/v1/movies/stream
+curl -i http://localhost:8082/v1/movies/1        # both together
+curl -N http://localhost:8082/v1/movies/stream   # live
 ```
-
-Note that going through the gateway (`http://localhost:8765`) instead of these direct ports additionally requires a `Bearer` JWT — see the root README's [§21 Running the Project](../README.md#21-running-the-project) for how to mint one for local testing.
 
 <a id="10-testing-with-wiremock"></a>
 ## <span style="color:hsl(27,80%,58%)">10. <a name="h-10-testing-with-wiremock"><img src="images/icons/heading/README/10-testing-with-wiremock.svg" height="36" align="middle" alt="Testing with WireMock"></a></span>
 
-`MoviesControllerWireMockInt` (in `src/test/java/intg`) verifies the whole aggregation pipeline — including WebClient error handling and retry — without running either real downstream service:
+`MoviesControllerWireMockInt` tests the whole service without the other two. WireMock, a small HTTP server inside the test, plays both of them on a free port:
 
 ```java
-@SpringBootTest(webEnvironment = RANDOM_PORT)
-@AutoConfigureWireMock(port = 0)
-class MoviesControllerWireMockInt {
-    // WireMock stubs the info and review services at ephemeral ports,
-    // application-test.yml points movies.url.movieInfo / movies.url.reviews at them
+static WireMockServer wireMockServer = new WireMockServer(WireMockConfiguration.wireMockConfig().dynamicPort());
+
+@DynamicPropertySource
+static void downstreamUrls(DynamicPropertyRegistry registry) {
+    registry.add("movies.url.movieInfo", () -> wireMockServer.baseUrl() + "/v1/movieInfo");
+    registry.add("movies.url.reviews", () -> wireMockServer.baseUrl() + "/v1/reviews");
 }
 ```
 
-`@AutoConfigureWireMock(port = 0)` (from `spring-cloud-contract-wiremock`) starts an embedded WireMock server on a random free port and rewires `movies.url.*` to point at it. Tests stub specific response codes and bodies (200, 404, 500) to exercise every branch in `MovieInfoRestClient`/`ReviewRestClient` — including asserting that a 500 response is actually retried three times before failing, by verifying WireMock received four requests total.
+Each test decides how the services answer and then looks at the result. Because WireMock records its requests, a test can also check how often a service was called:
 
-```bash
-mvn test
+```java
+stubFor(get(urlEqualTo("/v1/movieInfo/abc")).willReturn(aResponse().withStatus(500)));
+
+getMovie("abc").expectStatus().isEqualTo(500);
+
+WireMock.verify(4, getRequestedFor(urlEqualTo("/v1/movieInfo/abc")));   // 1 call + 3 retries
 ```
 
 <a id="11-observability"></a>
 ## <span style="color:hsl(165,80%,58%)">11. <a name="h-11-observability"><img src="images/icons/heading/README/11-observability.svg" height="36" align="middle" alt="Observability"></a></span>
 
-- **Prometheus**: `GET /actuator/prometheus` (Micrometer + `micrometer-registry-prometheus`)
-- **Prometheus scrape config**: `src/main/resources/prometheus/prometheus.yml`
+Micrometer collects the metrics and `GET /actuator/prometheus` shows them. Two are set up in this module:
+
+- `http.server.requests` as a histogram (`percentiles-histogram` in `application.yml`), so that Prometheus can calculate a 95th percentile;
+- `movie.aggregate`, from `.name("movie.aggregate").metrics()` at the end of the pipeline in the controller. It counts and times each subscription, separated by success and error.
+
+The resources folder contains a scrape configuration for Prometheus and a Grafana dashboard with both metrics (`grafana/dashboard.json`, to be imported by hand). To start Prometheus from this directory:
 
 ```bash
-docker run -d -p 9090:9090 \
-  -v $(pwd)/src/main/resources/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml \
+docker run --rm -p 9090:9090 --add-host host.docker.internal:host-gateway \
+  -v "$(pwd)/src/main/resources/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml" \
   prom/prometheus
 ```
 
@@ -331,26 +280,16 @@ docker run -d -p 9090:9090 \
 ## <span style="color:hsl(302,80%,58%)">12. <a name="h-12-running-this-module"><img src="images/icons/heading/README/12-running-this-module.svg" height="36" align="middle" alt="Running This Module"></a></span>
 
 ```bash
-# From this directory
-mvn clean package
-java -jar target/spring-reactive-service-movies-0.0.1-SNAPSHOT.jar
-
-# Or from the root multi-module project
-cd .. && mvn clean package -pl spring-reactive-service-movies
+# From the root of the repository
+mvn spring-boot:run -pl spring-reactive-service-movies
+mvn verify -pl spring-reactive-service-movies        # tests; no Docker needed
 ```
-
-This module inherits shared dependency management (Spring Cloud BOM, Testcontainers BOM, `jjwt`) from the root `learning-reactive-parent` POM — see the root [`README.md`](../README.md) for the full multi-module build and the whole system's `docker-compose.yml`-based startup sequence.
 
 <!-- Library classes mentioned above, linked to their source at the versions this project builds with. -->
 
-[Exceptions]: https://github.com/reactor/reactor-core/blob/v3.8.7/reactor-core/src/main/java/reactor/core/Exceptions.java
-[Flux]: https://github.com/reactor/reactor-core/blob/v3.8.7/reactor-core/src/main/java/reactor/core/publisher/Flux.java
-[GetMapping]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-web/src/main/java/org/springframework/web/bind/annotation/GetMapping.java
+[Flux]: https://github.com/reactor/reactor-core/blob/v3.8.8/reactor-core/src/main/java/reactor/core/publisher/Flux.java
 [JsonProperty]: https://github.com/FasterXML/jackson-annotations/blob/jackson-annotations-2.21/src/main/java/com/fasterxml/jackson/annotation/JsonProperty.java
-[Mono]: https://github.com/reactor/reactor-core/blob/v3.8.7/reactor-core/src/main/java/reactor/core/publisher/Mono.java
-[RequestMapping]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-web/src/main/java/org/springframework/web/bind/annotation/RequestMapping.java
-[RestControllerAdvice]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-web/src/main/java/org/springframework/web/bind/annotation/RestControllerAdvice.java
-[Retry]: https://github.com/reactor/reactor-core/blob/v3.8.7/reactor-core/src/main/java/reactor/util/retry/Retry.java
-[ServerSentEvent]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-web/src/main/java/org/springframework/http/codec/ServerSentEvent.java
-[Tuple2]: https://github.com/reactor/reactor-core/blob/v3.8.7/reactor-core/src/main/java/reactor/util/function/Tuple2.java
-[WebClient]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-webflux/src/main/java/org/springframework/web/reactive/function/client/WebClient.java
+[Mono]: https://github.com/reactor/reactor-core/blob/v3.8.8/reactor-core/src/main/java/reactor/core/publisher/Mono.java
+[Retry]: https://github.com/reactor/reactor-core/blob/v3.8.8/reactor-core/src/main/java/reactor/util/retry/Retry.java
+[ServerSentEvent]: https://github.com/spring-projects/spring-framework/blob/v7.0.10/spring-web/src/main/java/org/springframework/http/codec/ServerSentEvent.java
+[Tuple2]: https://github.com/reactor/reactor-core/blob/v3.8.8/reactor-core/src/main/java/reactor/util/function/Tuple2.java

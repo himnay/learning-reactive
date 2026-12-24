@@ -6,7 +6,7 @@ curl -i \
 -X POST http://localhost:8080/v1/movieInfo
 
 curl -i \
--d '{"movieInfoId":2, "name": "The Dark Knight", "year":2008,"cast":["Christian Bale", "HeathLedger"],"release_date": "2008-07-18"}' \
+-d '{"movieInfoId":2, "name": "The Dark Knight", "year":2008,"cast":["Christian Bale", "Heath Ledger"],"release_date": "2008-07-18"}' \
 -H "Content-Type: application/json" \
 -X POST http://localhost:8080/v1/movieInfo
 

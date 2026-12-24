@@ -7,6 +7,8 @@ import reactor.test.StepVerifier;
 import java.time.Duration;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 @DisplayName("BatchingOperators")
 class BatchingOperatorsTest {
 
@@ -20,6 +22,14 @@ class BatchingOperatorsTest {
                 .expectNext(List.of(4, 5, 6))
                 .expectNext(List.of(7, 8, 9))
                 .expectNext(List.of(10))
+                .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("windowByCount emits an inner Flux per 3 items")
+    void windowByCount_emitsInnerFluxes() {
+        StepVerifier.create(ops.windowByCount().concatMap(window -> window.reduce(0, Integer::sum)))
+                .expectNext(6, 15, 24, 10)
                 .verifyComplete();
     }
 
@@ -54,17 +64,21 @@ class BatchingOperatorsTest {
     @DisplayName("groupBy groups strings by first character")
     void groupBy_groupsByFirstChar() {
         StepVerifier.create(ops.groupBy())
-                .expectNextCount(3) // 3 unique first characters: a, b, c
+                .expectNext("a: [apple, avocado]", "b: [banana, blueberry]", "c: [cherry]")
                 .verifyComplete();
     }
 
     @Test
     @DisplayName("bufferByTime emits lists within 500ms window using virtual time")
     void bufferByTime_virtualTime() {
-        StepVerifier.withVirtualTime(ops::bufferByTime)
-                .expectSubscription()
+        // 9 items, one every 100ms: the 500ms boundary splits them into two lists
+        StepVerifier.withVirtualTime(() -> ops.bufferByTime().collectList())
                 .thenAwait(Duration.ofSeconds(2))
-                .expectNextCount(2) // 10 items at 100ms each = ~2 windows of 500ms
+                .assertNext(lists -> {
+                    assertThat(lists).hasSize(2);
+                    assertThat(lists.stream().flatMap(List::stream))
+                            .containsExactly(0L, 1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L);
+                })
                 .verifyComplete();
     }
 }

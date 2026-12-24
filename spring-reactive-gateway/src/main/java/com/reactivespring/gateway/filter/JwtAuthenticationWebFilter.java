@@ -1,6 +1,5 @@
 package com.reactivespring.gateway.filter;
 
-import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,6 +9,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.cors.reactive.CorsUtils;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
@@ -23,6 +23,8 @@ import reactor.core.publisher.Mono;
  *  - /actuator/**  (health checks, metrics)
  *  - /fallback/**  (circuit breaker fallbacks)
  *  - /v1/public/** (explicitly public endpoints)
+ *  - CORS preflight requests: browsers send them without the token, and the gateway answers
+ *    them itself, so they never reach a backend
  *
  * X-User-Id is trusted downstream and keys the rate limiter, so only this filter may set it:
  * any X-User-Id the client sent is dropped first, on public paths too.
@@ -45,12 +47,11 @@ public class JwtAuthenticationWebFilter implements WebFilter {
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         String path = exchange.getRequest().getPath().value();
 
-        // Only this filter may set X-User-Id: drop whatever the client sent, public paths included.
         ServerWebExchange stripped = exchange.mutate()
                 .request(request -> request.headers(headers -> headers.remove(USER_ID_HEADER)))
                 .build();
 
-        if (isPublicPath(path)) {
+        if (isPublicPath(path) || CorsUtils.isPreFlightRequest(exchange.getRequest())) {
             return chain.filter(stripped);
         }
 
@@ -63,26 +64,21 @@ public class JwtAuthenticationWebFilter implements WebFilter {
 
         String token = authHeader.substring(7);
 
+        String userId;
         try {
-            Claims claims = TokenUtil.validateToken(token, jwtSecret);
-            String userId = claims.getSubject();
-            if (userId == null || userId.isBlank()) {
-                log.warn("JWT without a subject for path: {}", path);
-                return unauthorized(exchange);
-            }
-
-            // Inject X-User-Id so downstream services don't need to re-validate the JWT.
-            ServerWebExchange mutatedExchange = stripped.mutate()
-                    .request(stripped.getRequest().mutate()
-                            .header(USER_ID_HEADER, userId)
-                            .build())
-                    .build();
-
-            return chain.filter(mutatedExchange);
-        } catch (JwtException e) {
+            userId = TokenUtil.validateToken(token, jwtSecret).getSubject();
+        } catch (JwtException | IllegalArgumentException e) {   // IllegalArgumentException: empty token
             log.warn("Invalid JWT token: {}", e.getMessage());
             return unauthorized(exchange);
         }
+        if (userId == null || userId.isBlank()) {
+            log.warn("JWT without a subject for path: {}", path);
+            return unauthorized(exchange);
+        }
+
+        return chain.filter(stripped.mutate()
+                .request(request -> request.header(USER_ID_HEADER, userId))
+                .build());
     }
 
     private static Mono<Void> unauthorized(ServerWebExchange exchange) {

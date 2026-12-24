@@ -2,8 +2,10 @@ package com.learnreactiveprogramming.service;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
+import java.time.Duration;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -20,9 +22,9 @@ class CachingOperatorsTest {
         List<String> first = cached.collectList().block();
         List<String> second = cached.collectList().block();
 
-        // Both subscribers get the same cached results
-        assertThat(first).isEqualTo(second);
-        // call count in source should be 1 (not 2)
+        // Each row carries the number of the query that produced it
+        assertThat(first).containsExactly("row1-1", "row2-1");
+        assertThat(second).isEqualTo(first);
     }
 
     @Test
@@ -41,12 +43,29 @@ class CachingOperatorsTest {
     }
 
     @Test
-    @DisplayName("cacheWithTtl emits results and completes")
-    void cacheWithTtl_emitsAndCompletes() {
-        CachingOperators ops = new CachingOperators();
-        StepVerifier.create(ops.cacheWithTtl())
-                .expectNextCount(2)
+    @DisplayName("cacheWithTtl replays for 5 seconds, then queries again")
+    void cacheWithTtl_reloadsAfterExpiry() {
+        StepVerifier.withVirtualTime(() -> {
+                    Flux<String> cached = new CachingOperators().cacheWithTtl();
+                    return cached
+                            .concatWith(cached.delaySubscription(Duration.ofSeconds(4)))
+                            .concatWith(cached.delaySubscription(Duration.ofSeconds(2)));
+                })
+                .expectNext("row1-1", "row2-1")
+                .thenAwait(Duration.ofSeconds(4))
+                .expectNext("row1-1", "row2-1")
+                .thenAwait(Duration.ofSeconds(2))
+                .expectNext("row1-2", "row2-2")
                 .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("shareFlux runs the source again for a subscriber that arrives after completion")
+    void shareFlux_resubscribesAfterCompletion() {
+        var shared = new CachingOperators().shareFlux();
+
+        assertThat(shared.collectList().block()).containsExactly("row1-1", "row2-1");
+        assertThat(shared.collectList().block()).containsExactly("row1-2", "row2-2");
     }
 
     @Test
@@ -57,6 +76,10 @@ class CachingOperatorsTest {
 
         // First subscriber triggers the source
         List<String> first = replayed.collectList().block();
-        assertThat(first).hasSize(2);
+        assertThat(first).containsExactly("row1-1", "row2-1");
+
+        // The late one gets the same items from the replay buffer, without a second query
+        List<String> late = replayed.collectList().block();
+        assertThat(late).isEqualTo(first);
     }
 }

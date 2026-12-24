@@ -15,6 +15,8 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
 
+import java.time.Duration;
+
 @Component
 @RequiredArgsConstructor
 public class ReviewHandler {
@@ -27,11 +29,26 @@ public class ReviewHandler {
 
     /** Adds review. */
     public Mono<ServerResponse> addReview(ServerRequest request) {
-        return request.bodyToMono(ReviewDocument.class)
+        return readReview(request)
                 .doOnNext(reviewValidator::validate)
                 .flatMap(reviewRepository::save)
-                .doOnNext(reviewInfoSinks::tryEmitNext)
+                .doOnNext(this::publish)
                 .flatMap(ServerResponse.status(HttpStatus.CREATED)::bodyValue);
+    }
+
+    /** bodyToMono is empty for a request without a body, which would skip the save and still answer 200. */
+    private static Mono<ReviewDocument> readReview(ServerRequest request) {
+        return request.bodyToMono(ReviewDocument.class)
+                .switchIfEmpty(Mono.error(new ReviewDataException("A review is required in the request body")));
+    }
+
+    /**
+     * Two requests can finish at the same moment on different event-loop threads. A sink accepts only
+     * one emission at a time, and tryEmitNext would return FAIL_NON_SERIALIZED and lose the review,
+     * so retry for up to a second. The other emission takes microseconds.
+     */
+    private void publish(ReviewDocument review) {
+        reviewInfoSinks.emitNext(review, Sinks.EmitFailureHandler.busyLooping(Duration.ofSeconds(1)));
     }
 
     public Mono<ServerResponse> getReviews(ServerRequest request) {
@@ -62,12 +79,13 @@ public class ReviewHandler {
         var reviewId = request.pathVariable("reviewId");
         return reviewRepository.findById(reviewId)
                 .switchIfEmpty(Mono.error(new ReviewNotFoundException("Review not found for " + reviewId)))
-                .flatMap(existing -> request.bodyToMono(ReviewDocument.class)
+                .flatMap(existing -> readReview(request)
                         .map(incoming -> new ReviewDocument(
                                 existing.reviewId(),
                                 existing.movieInfoId(),
                                 incoming.comment(),
                                 incoming.rating()))
+                        .doOnNext(reviewValidator::validate)
                         .flatMap(reviewRepository::save)
                         .flatMap(ServerResponse.ok()::bodyValue))
                 .log();

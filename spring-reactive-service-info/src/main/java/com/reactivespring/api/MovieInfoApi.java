@@ -10,8 +10,6 @@ import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
-import java.util.Map;
-
 @RequestMapping("/v1")
 public interface MovieInfoApi {
 
@@ -34,7 +32,7 @@ public interface MovieInfoApi {
     Mono<MovieInfoDocument> createMovieInfo(@RequestBody @Valid MovieInfoDocument movieInfoDocument);
 
     @GetMapping(value = "/movieInfos", produces = MediaType.APPLICATION_JSON_VALUE)
-    Flux<MovieInfoDocument> getAllMovieInfos(@RequestParam Map<String, String> filterCriteria);
+    Flux<MovieInfoDocument> getAllMovieInfos(@RequestParam(required = false) Integer year, @RequestParam(required = false) String name);
 
     @GetMapping(value = "/movieInfo/{movieInfoId}", produces = MediaType.APPLICATION_JSON_VALUE)
     Mono<ResponseEntity<MovieInfoDocument>> getMovieInfo(@PathVariable String movieInfoId);

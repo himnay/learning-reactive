@@ -4,6 +4,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import reactor.test.StepVerifier;
 
+import java.io.IOException;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,6 +40,13 @@ class DeferOperatorsTest {
         StepVerifier.create(ops.fromCallable())
                 .expectNext("from-callable")
                 .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("fromCallable turns a checked exception into an error signal")
+    void fromCallable_checkedExceptionBecomesErrorSignal() {
+        StepVerifier.create(ops.fromCallableThrowing())
+                .verifyErrorMatches(e -> e instanceof IOException && e.getMessage().equals("disk unavailable"));
     }
 
     @Test

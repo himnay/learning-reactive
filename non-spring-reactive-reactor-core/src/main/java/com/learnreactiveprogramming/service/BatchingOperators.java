@@ -42,8 +42,10 @@ public class BatchingOperators {
 
     /**
      * groupBy: partitions items into keyed sub-streams (GroupedFlux).
-     * Each group is a hot publisher; consuming it must happen inside flatMap/concatMap
-     * to avoid memory leaks from unsubscribed inner publishers.
+     * Consume every group with flatMap, which subscribes to all of them at once.  With concatMap
+     * only the first group is read; the others fill their buffers, groupBy stops asking the
+     * source for more, and a long stream hangs.  The same happens with more groups than
+     * flatMap's concurrency (256 by default), so keep the number of keys small.
      */
     public Flux<String> groupBy() {
         return Flux.just("apple", "avocado", "banana", "blueberry", "cherry")

@@ -3,6 +3,7 @@ package intg.com.reactivespring.r2dbc;
 import com.reactivespring.r2dbc.R2dbcServiceApplication;
 import com.reactivespring.r2dbc.entity.Genre;
 import com.reactivespring.r2dbc.repository.GenreRepository;
+import com.reactivespring.r2dbc.service.GenreService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -10,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -35,6 +37,9 @@ class GenreControllerIntTest {
 
     @Autowired
     GenreRepository repository;
+
+    @Autowired
+    GenreService genreService;
 
     @BeforeEach
     void setUp() {
@@ -141,6 +146,48 @@ class GenreControllerIntTest {
                 .bodyValue(invalid)
                 .exchange()
                 .expectStatus().isBadRequest();
+    }
+
+    @Test
+    @DisplayName("POST never overwrites: an id in the body is ignored")
+    void createIgnoresClientId() {
+        Genre existing = repository.findByName("Action").block();
+        Genre withId = new Genre(existing.id(), "Western", "Cowboys", null);
+
+        webTestClient.post().uri("/v1/genres").bodyValue(withId).exchange()
+                .expectStatus().isCreated();
+        webTestClient.post().uri("/v1/genres/batch")
+                .bodyValue(List.of(new Genre(existing.id(), "Musical", "Songs", null))).exchange()
+                .expectStatus().isCreated();
+
+        StepVerifier.create(repository.findById(existing.id()).map(Genre::name))
+                .expectNext("Action")
+                .verifyComplete();
+        StepVerifier.create(repository.count()).expectNext(5L).verifyComplete();
+    }
+
+    @Test
+    @DisplayName("POST /v1/genres/batch returns 400 when one genre is invalid")
+    void createBatchValidation() {
+        webTestClient.post().uri("/v1/genres/batch")
+                .bodyValue(List.of(Genre.of("Horror", "fine"), Genre.of("", "no name")))
+                .exchange()
+                .expectStatus().isBadRequest();
+    }
+
+    @Test
+    @DisplayName("transactionalPairExample saves both genres, or neither when the second fails")
+    void transactionalPairRollsBackTheFirst() {
+        StepVerifier.create(genreService.transactionalPairExample(
+                        Genre.of("First", null), Genre.of("Action", "duplicate")))
+                .expectNextCount(1)     // already emitted when the second insert fails...
+                .verifyError(DuplicateKeyException.class);
+        StepVerifier.create(repository.findByName("First")).verifyComplete();     // ...but rolled back
+
+        StepVerifier.create(genreService.transactionalPairExample(Genre.of("First", null), Genre.of("Second", null))
+                        .map(Genre::name))
+                .expectNext("First", "Second")
+                .verifyComplete();
     }
 
     @Test

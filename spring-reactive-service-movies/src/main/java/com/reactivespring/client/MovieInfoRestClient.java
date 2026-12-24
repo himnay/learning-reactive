@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -40,18 +41,12 @@ public class MovieInfoRestClient {
                 .onStatus(HttpStatusCode::is4xxClientError, response -> {
                     log.warn("4xx from MovieInfoService [movieId={}]: {}", movieId, response.statusCode());
                     if (response.statusCode().equals(HttpStatus.NOT_FOUND)) {
-                        return Mono.error(new MoviesInfoClientException(
-                                "No movie info found for id: " + movieId,
-                                response.statusCode().value()));
+                        return Mono.just(new MoviesInfoClientException(
+                                "No movie info found for id: " + movieId, HttpStatus.NOT_FOUND.value()));
                     }
-                    return response.bodyToMono(String.class)
-                            .flatMap(msg -> Mono.error(new MoviesInfoClientException(
-                                    msg, response.statusCode().value())));
+                    return clientError(response);
                 })
-                .onStatus(HttpStatusCode::is5xxServerError, response ->
-                        response.bodyToMono(String.class)
-                                .flatMap(msg -> Mono.error(new MoviesInfoServerException(
-                                        "Server error in MovieInfoService: " + msg))))
+                .onStatus(HttpStatusCode::is5xxServerError, MovieInfoRestClient::serverError)
                 .bodyToMono(MovieInfo.class)
                 // Retry up to 3 times on server errors with exponential backoff
                 .retryWhen(Retry.backoff(3, Duration.ofSeconds(1))
@@ -72,17 +67,22 @@ public class MovieInfoRestClient {
                 .httpRequest(request -> request.<HttpClientRequest>getNativeRequest()
                         .responseTimeout(Duration.ZERO))
                 .retrieve()
-                .onStatus(HttpStatusCode::is4xxClientError, response ->
-                        response.bodyToMono(String.class)
-                                .flatMap(msg -> Mono.error(new MoviesInfoClientException(
-                                        msg, response.statusCode().value()))))
-                .onStatus(HttpStatusCode::is5xxServerError, response ->
-                        response.bodyToMono(String.class)
-                                .flatMap(msg -> Mono.error(new MoviesInfoServerException(
-                                        "Server error in MovieInfoService: " + msg))))
+                .onStatus(HttpStatusCode::is4xxClientError, MovieInfoRestClient::clientError)
+                .onStatus(HttpStatusCode::is5xxServerError, MovieInfoRestClient::serverError)
                 .bodyToFlux(MovieInfo.class)
-                // Repeat indefinitely for SSE — resubscribe on server-side completion
-                .repeat()
+                // When the server ends the stream, connect again after a second. A plain repeat() would
+                // reconnect at once, and in a tight loop if every new stream ended immediately.
+                .repeatWhen(completions -> completions.delayElements(Duration.ofSeconds(1)))
                 .log();
+    }
+
+    private static Mono<MoviesInfoClientException> clientError(ClientResponse response) {
+        return ErrorMessages.of(response)
+                .map(msg -> new MoviesInfoClientException(msg, response.statusCode().value()));
+    }
+
+    private static Mono<MoviesInfoServerException> serverError(ClientResponse response) {
+        return ErrorMessages.of(response)
+                .map(msg -> new MoviesInfoServerException("Server error in MovieInfoService: " + msg));
     }
 }

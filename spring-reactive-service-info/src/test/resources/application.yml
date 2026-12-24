@@ -1,25 +1,12 @@
-# Test-classpath application.yml — overrides src/main/resources/application.yml.
-# MongoDB host/port come from Testcontainers @ServiceConnection at runtime;
-# we only need to override the database name so tests don't hit the 'local' namespace
-# which blocks retryable writes on standalone (non-replicated) MongoDB.
+# Replaces src/main/resources/application.yml on the test classpath. Testcontainers' @ServiceConnection
+# supplies the MongoDB host and port.
 spring:
   mongodb:
     database: movieinfotest
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health
-
----
-# MongoDB host/port come from Testcontainers @ServiceConnection at runtime.
-# Override 'local' database (MongoDB's local DB blocks retryable writes).
-spring:
-  config:
-    activate:
-      on-profile: test
-  mongodb:
-    database: movieinfotest
+  lifecycle:
+    # Spring waits for a running outbox relay when it shuts down, by default up to 30 seconds. If the
+    # MongoDB container has already stopped, that relay can't finish, so don't wait that long.
+    timeout-per-shutdown-phase: 5s
 management:
   endpoints:
     web:

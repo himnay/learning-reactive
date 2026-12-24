@@ -20,7 +20,7 @@ spring:
           httpclient:
             wiretap: true
             connect-timeout: 1000
-            response-timeout: 5s     # time to the response headers; SSE bodies may idle longer
+            response-timeout: 5s     # time to the response headers; the body may take longer
 
           globalcors:
             cors-configurations:
@@ -30,27 +30,29 @@ spring:
                 allowedHeaders: "*"
                 exposedHeaders: [X-Correlation-Id, X-Response-Time-Ms, X-Request-Id]
 
+          # These reach only the YAML routes below; GatewayRoutesConfig adds the same ones to its routes.
           default-filters:
             - AddResponseHeader=X-Powered-By, Spring-Cloud-Gateway
             - SecureHeaders
             - name: RequestRateLimiter
               args:
-                redis-rate-limiter.replenishRate: 10
-                redis-rate-limiter.burstCapacity: 20
-                redis-rate-limiter.requestedTokens: 1
-                key-resolver: "#{@userKeyResolver}"
+                key-resolver: "#{@userKeyResolver}"      # rates: RateLimiterConfig.redisRateLimiter()
 
-          # Dedicated SSE routes without circuit breaker or retry. order -2 puts them ahead of the
-          # programmatic /v1/movieInfo/** and /v1/reviews/** routes (GatewayRoutesConfig, order 0),
-          # which would otherwise match the stream paths first.
+          # Dedicated routes for the streams, without circuit breaker or retry: the breaker's time limit
+          # covers the whole exchange and would cut a stream off. order -2 puts them ahead of the
+          # programmatic routes (GatewayRoutesConfig, order 0), which match the stream paths too.
+          # response-timeout -1 switches the 5s limit off: WebFlux sends the response headers together
+          # with the first event, and that may take any time.
           routes:
             - id: movie-info-sse
               uri: ${services.info-url:http://localhost:8080}
               order: -2
               predicates:
-                - Path=/v1/movieInfo/stream
+                - Path=/v1/movieInfo/stream,/v1/movieInfo/tailable
               filters:
                 - AddRequestHeader=X-Gateway-Source, spring-reactive-gateway
+              metadata:
+                response-timeout: -1
 
             - id: movie-review-sse
               uri: ${services.review-url:http://localhost:8081}
@@ -59,6 +61,18 @@ spring:
                 - Path=/v1/reviews/stream
               filters:
                 - AddRequestHeader=X-Gateway-Source, spring-reactive-gateway
+              metadata:
+                response-timeout: -1
+
+            - id: movies-stream
+              uri: ${services.movies-url:http://localhost:8082}
+              order: -2
+              predicates:
+                - Path=/v1/movies/stream
+              filters:
+                - AddRequestHeader=X-Gateway-Source, spring-reactive-gateway
+              metadata:
+                response-timeout: -1
 
 ---
 # Canary release of the movie info service: 80% of /v1/movieInfo/** stays on the stable instance,
@@ -78,9 +92,11 @@ spring:
               uri: ${services.info-url:http://localhost:8080}
               order: -2
               predicates:
-                - Path=/v1/movieInfo/stream
+                - Path=/v1/movieInfo/stream,/v1/movieInfo/tailable
               filters:
                 - AddRequestHeader=X-Gateway-Source, spring-reactive-gateway
+              metadata:
+                response-timeout: -1
 
             - id: movie-review-sse
               uri: ${services.review-url:http://localhost:8081}
@@ -89,6 +105,18 @@ spring:
                 - Path=/v1/reviews/stream
               filters:
                 - AddRequestHeader=X-Gateway-Source, spring-reactive-gateway
+              metadata:
+                response-timeout: -1
+
+            - id: movies-stream
+              uri: ${services.movies-url:http://localhost:8082}
+              order: -2
+              predicates:
+                - Path=/v1/movies/stream
+              filters:
+                - AddRequestHeader=X-Gateway-Source, spring-reactive-gateway
+              metadata:
+                response-timeout: -1
 
             # order -1: ahead of the programmatic movie-info-service route, so the weighted
             # routes carry its circuit breaker and retry themselves.
@@ -96,7 +124,7 @@ spring:
               uri: ${services.info-url-v2:http://localhost:8090}   # 8083 is the r2dbc service
               order: -1
               predicates:
-                - Path=/v1/movieInfo/**
+                - Path=/v1/movieInfo/**,/v1/movieInfos
                 - Weight=movie-info-group, 20
               filters:
                 - AddRequestHeader=X-Canary, true
@@ -114,7 +142,7 @@ spring:
               uri: ${services.info-url:http://localhost:8080}
               order: -1
               predicates:
-                - Path=/v1/movieInfo/**
+                - Path=/v1/movieInfo/**,/v1/movieInfos
                 - Weight=movie-info-group, 80
               filters:
                 - AddRequestHeader=X-Gateway-Source, spring-reactive-gateway
@@ -187,20 +215,19 @@ resilience4j:
         timeoutDuration: 5s
       moviesCB:
         timeoutDuration: 10s
+  # Spring Cloud looks a bulkhead up by the circuit breaker's name; one it doesn't find gets the
+  # default of 25 concurrent calls. Only semaphore bulkheads apply to reactive calls.
   bulkhead:
     instances:
-      movieInfoBH:
+      movieInfoCB:
         maxConcurrentCalls: 10
         maxWaitDuration: 0ms
-      reviewsBH:
+      reviewsCB:
         maxConcurrentCalls: 10
         maxWaitDuration: 0ms
-  thread-pool-bulkhead:
-    instances:
-      moviesBH:
-        maxThreadPoolSize: 4
-        coreThreadPoolSize: 2
-        queueCapacity: 2
+      moviesCB:
+        maxConcurrentCalls: 25
+        maxWaitDuration: 0ms
 
 logging:
   level:

@@ -32,7 +32,7 @@
       "parentId": "fld_movies",
       "name": "GET Movie by ID",
       "method": "GET",
-      "url": "{{ _.base_url }}/v1/movies/abc",
+      "url": "{{ _.base_url }}/v1/movies/1",
       "headers": [
         { "name": "Accept", "value": "application/json" }
       ],

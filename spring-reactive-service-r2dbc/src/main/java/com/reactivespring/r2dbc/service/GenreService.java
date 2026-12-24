@@ -48,7 +48,7 @@ public class GenreService {
         // TransactionalOperator.transactional(mono) wraps the reactive pipeline in a
         // database transaction. If the Mono emits an error the transaction rolls back.
         // This is the reactive equivalent of @Transactional on a method.
-        return txOperator.transactional(repository.save(genre));
+        return txOperator.transactional(repository.save(withoutId(genre)));
     }
 
     /** Updates. */
@@ -72,12 +72,11 @@ public class GenreService {
         );
     }
 
-    // Reactive bulk insert — saveAll accepts Flux<T> so the source can be a streaming HTTP body.
     // All inserts run in a single transaction; any failure rolls back all rows.
     /** Creates batch. */
     public Flux<Genre> createBatch(List<Genre> genres) {
         return txOperator.transactional(
-                repository.saveAll(Flux.fromIterable(genres))
+                repository.saveAll(Flux.fromIterable(genres).map(this::withoutId))
         );
     }
 
@@ -87,7 +86,13 @@ public class GenreService {
     /** Returns the transactional pair example. */
     public Flux<Genre> transactionalPairExample(Genre first, Genre second) {
         Flux<Genre> pipeline = repository.save(first)
-                .thenMany(repository.save(second).flux());
+                .concatWith(repository.save(second));
         return txOperator.transactional(pipeline);
+    }
+
+    // save() inserts only when the id is null; with an id it updates that row. An id sent by the
+    // client must therefore be dropped, or a POST could overwrite an existing genre.
+    private Genre withoutId(Genre genre) {
+        return Genre.of(genre.name(), genre.description());
     }
 }

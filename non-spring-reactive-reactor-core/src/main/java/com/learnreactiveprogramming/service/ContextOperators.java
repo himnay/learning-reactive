@@ -6,25 +6,24 @@ import reactor.util.context.Context;
 
 /**
  * Reactor Context is an immutable key-value store attached to each subscription.
- * It travels UPSTREAM (from subscriber to publisher) and is read DOWNSTREAM via
- * deferContextual.  It is the reactive replacement for ThreadLocal / MDC.
+ * It is the reactive replacement for ThreadLocal, because a pipeline may change threads.
  *
- * Key insight: context is written with contextWrite (downstream) and read with
- * Mono.deferContextual (anywhere in the chain above the contextWrite).
+ * Items flow down the chain, but the context flows up, from the subscriber to the source.
+ * So contextWrite must stand BELOW the code that reads the value with Mono.deferContextual;
+ * operators below the contextWrite do not see it.
  */
 public class ContextOperators {
 
     /**
      * Writing a value into context with contextWrite, then reading it with
-     * deferContextual.  Context flows upstream, so contextWrite below the reader
-     * still makes the value visible to the reader.
+     * deferContextual.
      */
     public Mono<String> basicContextWrite() {
         return Mono.deferContextual(ctx -> {
                     String userId = ctx.getOrDefault("userId", "anonymous");
                     return Mono.just("Hello, " + userId);
                 })
-                // contextWrite applies below the chain; context still propagates upstream
+                // below the reader, so the reader sees it
                 .contextWrite(ctx -> ctx.put("userId", "user-42"));
     }
 

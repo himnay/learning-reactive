@@ -15,6 +15,8 @@ public class FluxCreationOperators {
      * Flux.create bridges a multi-threaded callback API.
      * The FluxSink is thread-safe — multiple threads can call sink.next() concurrently.
      * Use when adapting listeners, event buses, or async callbacks.
+     * Items without demand go to an unbounded buffer by default (OverflowStrategy.BUFFER);
+     * see BackpressureOperators.onBackpressureDrop() for another choice.
      */
     public Flux<String> fluxCreate() {
         return Flux.create(sink -> {
@@ -42,7 +44,7 @@ public class FluxCreationOperators {
     /**
      * Flux.generate is a synchronous, pull-based generator.
      * The state (Integer) is passed between iterations — no shared mutable state needed.
-     * The sink may only call next() ONCE per invocation of the generator (synchronous 1-by-1).
+     * The sink may call next() at most ONCE per invocation of the generator (synchronous 1-by-1).
      */
     public Flux<Integer> fluxGenerate() {
         return Flux.generate(

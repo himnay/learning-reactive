@@ -2,6 +2,7 @@ package com.learnreactiveprogramming.advanced;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.test.StepVerifier;
 import reactor.test.publisher.PublisherProbe;
@@ -42,16 +43,16 @@ class PublisherProbeTest {
     }
 
     @Test
-    @DisplayName("fallback is cancelled when downstream takes only first item")
-    void testFallbackCancelled_afterTake() {
-        PublisherProbe<String> probe = PublisherProbe.of(
-                Mono.just("a").concatWith(Mono.just("b")).next());
+    @DisplayName("source is cancelled when downstream takes only the first item")
+    void testSourceCancelled_afterTake() {
+        PublisherProbe<String> probe = PublisherProbe.of(Flux.just("a", "b"));
 
-        // take(1) downstream cancels the rest
+        // take(1) cancels its source after the first item, so "b" is never emitted
         StepVerifier.create(probe.flux().take(1))
                 .expectNext("a")
                 .verifyComplete();
 
         probe.assertWasSubscribed();
+        probe.assertWasCancelled();
     }
 }

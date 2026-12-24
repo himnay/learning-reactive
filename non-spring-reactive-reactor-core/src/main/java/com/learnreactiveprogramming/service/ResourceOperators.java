@@ -3,7 +3,6 @@ package com.learnreactiveprogramming.service;
 import com.learnreactiveprogramming.model.FakeConnection;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
-import reactor.core.publisher.SignalType;
 
 /**
  * Resource lifecycle operators that guarantee cleanup regardless of how a stream ends

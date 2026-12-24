@@ -2,6 +2,7 @@ package com.reactivespring.util;
 
 import org.slf4j.MDC;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Signal;
 
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -9,31 +10,33 @@ import java.util.function.Function;
 /**
  * Utility for propagating MDC correlation data in reactive pipelines.
  *
- * ThreadLocal (and thus MDC) cannot be trusted across thread hops in a reactive stream.
- * The correct pattern is to store correlation data in Reactor Context, then read it
- * into MDC synchronously inside a deferContextual block immediately before logging.
+ * MDC is a ThreadLocal, and a reactive stream may change threads between any two operators, so a
+ * value put there at the start of a request can't be trusted later on. The value therefore travels
+ * in the Reactor Context, and is copied into the MDC only while one log statement runs.
  */
 public final class ReactiveLogger {
 
     private ReactiveLogger() {}
 
     /**
-     * Wraps a log action with MDC population from Reactor Context.
-     * The MDC key/value are set and cleared synchronously within this call —
-     * never leaking to a different thread or subscription.
+     * Runs a log action for each element, with one Context value in the MDC while it runs.
+     * Use it with doOnEach, whose signals carry the subscriber's Context (doOnNext has no access to it):
+     * <pre>{@code
+     * mono.doOnEach(withMdc("correlationId", movie -> log.info("Saved {}", movie)))
+     *     .transform(withCorrelationId("abc-123"))
+     * }</pre>
      */
-    public static <T> Consumer<T> withMdc(String contextKey, Consumer<T> logAction) {
-        return item -> Mono.deferContextual(ctx -> {
-                    String value = ctx.getOrDefault(contextKey, "unknown");
-                    MDC.put(contextKey, value);
-                    try {
-                        logAction.accept(item);
-                    } finally {
-                        // Always clear to avoid polluting thread pool thread for the next task
-                        MDC.remove(contextKey);
-                    }
-                    return Mono.empty();
-                }).subscribe();
+    public static <T> Consumer<Signal<T>> withMdc(String contextKey, Consumer<T> logAction) {
+        return signal -> {
+            if (!signal.isOnNext()) {
+                return;
+            }
+            String value = signal.getContextView().getOrDefault(contextKey, "unknown");
+            // Closing removes the key again, so it can't leak into the thread's next task.
+            try (var _ = MDC.putCloseable(contextKey, value)) {
+                logAction.accept(signal.get());
+            }
+        };
     }
 
     /**

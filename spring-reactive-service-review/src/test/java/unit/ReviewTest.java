@@ -9,17 +9,25 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
+import reactor.test.StepVerifier;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @WebFluxTest
@@ -182,6 +190,104 @@ class ReviewTest {
                 .exchange()
                 .expectStatus().isNoContent()
                 .expectBody(Void.class);
+    }
+
+    @Test
+    @DisplayName("GET /v1/reviews/stream reaches the stream handler, not GET /v1/reviews/{reviewId}")
+    void streamDeliversTheLatestReview() {
+        var review = new ReviewDocument("abc", 3L, "awesome movie", 8.0);
+        when(reviewRepository.save(review)).thenReturn(Mono.just(review));
+        when(reviewRepository.findById("stream")).thenReturn(Mono.empty());
+
+        webTestClient.post().uri("/v1/reviews").bodyValue(review).exchange().expectStatus().isCreated();
+
+        webTestClient.get()
+                .uri("/v1/reviews/stream")
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().contentTypeCompatibleWith(MediaType.APPLICATION_NDJSON)
+                .returnResult(ReviewDocument.class)
+                .getResponseBody()
+                .as(StepVerifier::create)
+                .expectNext(review)
+                .thenCancel()
+                .verify(Duration.ofSeconds(5));
+    }
+
+    @Test
+    @DisplayName("Reviews posted at the same moment all reach the stream")
+    void concurrentPostsAllReachTheStream() {
+        when(reviewRepository.save(any())).thenAnswer(call -> Mono.just(call.getArgument(0)));
+        int posts = 200;
+
+        // the response starts with the first event, so there has to be one before exchange() can return
+        webTestClient.post().uri("/v1/reviews").bodyValue(new ReviewDocument("first", 1L, "awesome movie", 9.0))
+                .exchange().expectStatus().isCreated();
+        var received = webTestClient.get().uri("/v1/reviews/stream").exchange()
+                .returnResult(ReviewDocument.class).getResponseBody()
+                .map(ReviewDocument::reviewId)
+                .filter(id -> id.startsWith("concurrent-"))
+                .take(posts)
+                .collect(Collectors.toSet())
+                .toFuture();
+
+        Flux.range(0, posts)
+                .flatMap(i -> Mono.fromRunnable(() -> webTestClient.post().uri("/v1/reviews")
+                                .bodyValue(new ReviewDocument("concurrent-" + i, 1L, "awesome movie", 9.0))
+                                .exchange().expectStatus().isCreated())
+                        .subscribeOn(Schedulers.boundedElastic()), 32)
+                .blockLast(Duration.ofSeconds(30));
+
+        assertThat(received).succeedsWithin(Duration.ofSeconds(5))
+                .satisfies(ids -> assertThat(ids).hasSize(posts));
+    }
+
+    @Test
+    @DisplayName("Malformed JSON is a 400 and an unknown path a 404")
+    void frameworkErrorsKeepTheirStatus() {
+        webTestClient.post().uri("/v1/reviews")
+                .contentType(MediaType.APPLICATION_JSON).bodyValue("{ not json")
+                .exchange().expectStatus().isBadRequest();
+
+        webTestClient.get().uri("/v1/nowhere")
+                .exchange().expectStatus().isNotFound();
+    }
+
+    @Test
+    @DisplayName("An unexpected failure is a 500 that doesn't reveal its message, even when it has none")
+    void unexpectedFailureIsAGeneric500() {
+        when(reviewRepository.findAll()).thenReturn(
+                Flux.error(new IllegalStateException("db host 10.0.0.7 refused")), Flux.error(new RuntimeException()));
+
+        for (int i = 0; i < 2; i++) {
+            webTestClient.get().uri("/v1/reviews")
+                    .exchange()
+                    .expectStatus().is5xxServerError()
+                    .expectBody(String.class).isEqualTo("Internal server error");
+        }
+    }
+
+    @Test
+    @DisplayName("POST and PUT without a body are a 400")
+    void missingBodyIsABadRequest() {
+        when(reviewRepository.findById("abc")).thenReturn(Mono.just(new ReviewDocument("abc", 3L, "awesome movie", 8.0)));
+
+        webTestClient.post().uri("/v1/reviews").contentType(MediaType.APPLICATION_JSON)
+                .exchange().expectStatus().isBadRequest();
+        webTestClient.put().uri("/v1/reviews/abc").contentType(MediaType.APPLICATION_JSON)
+                .exchange().expectStatus().isBadRequest();
+    }
+
+    @Test
+    @DisplayName("PUT with an invalid rating is a 400 and saves nothing")
+    void updateValidatesTheBody() {
+        when(reviewRepository.findById("abc")).thenReturn(Mono.just(new ReviewDocument("abc", 3L, "awesome movie", 8.0)));
+
+        webTestClient.put().uri("/v1/reviews/abc")
+                .bodyValue(new ReviewDocument(null, null, "worse", -1.0))
+                .exchange().expectStatus().isBadRequest();
+
+        verify(reviewRepository, never()).save(any());
     }
 
     @Test

@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
+import java.time.Duration;
+
 class FluxFlowTest {
 
     private FluxFlow fluxFlow = new FluxFlow();
@@ -25,7 +27,8 @@ class FluxFlowTest {
         Flux<String> stringFlux = fluxFlow.fluxPublisher();
 
         StepVerifier.create(stringFlux)
-                .expectNextCount(2);
+                .expectNextCount(2)
+                .verifyComplete();
     }
 
     @Test
@@ -35,7 +38,16 @@ class FluxFlowTest {
 
         StepVerifier.create(stringFlux)
                 .expectNext("******Himansu******")
-                .expectNextCount(1);
+                .expectNextCount(1)
+                .verifyComplete();
+    }
+
+    @Test
+    @DisplayName("map() using flux stream")
+    void fluxStreamEventMapTest() {
+        StepVerifier.create(fluxFlow.fluxTransformUsingMapPublisher())
+                .expectNext("19-******HIMANSU******", "18-******SANJAY******")
+                .verifyComplete();
     }
 
     @Test
@@ -69,26 +81,20 @@ class FluxFlowTest {
     }
 
     @Test
-    @DisplayName("flatMap() using flux stream")
+    @DisplayName("flatMap() with random delays: all letters arrive, in no fixed order")
     void fluxStreamEventFlatMapDelayTest() {
-        var stringFlux = fluxFlow.fluxFlatMapPublisher();
-
-        StepVerifier.create(stringFlux)
-                .expectNext("H", "i", "m", "a", "n", "s", "u", "N", "a", "y", "a", "k")
-                .expectError();
-
-        StepVerifier.create(stringFlux)
+        StepVerifier.withVirtualTime(fluxFlow::fluxFlatMapDelayPublisher)
+                .thenAwait(Duration.ofSeconds(10))
                 .expectNextCount(12)
                 .verifyComplete();
     }
 
     @Test
-    @DisplayName("transform() using flux stream")
-    void monoEventAssertTest() {
-        Flux<String> stringMono = fluxFlow.fluxTransformPublisher();
-
-        StepVerifier.create(stringMono)
-                .expectNext("HIMANSU")
+    @DisplayName("concatMap() with random delays: the second name waits for the first")
+    void fluxStreamEventConcatMapDelayTest() {
+        StepVerifier.withVirtualTime(fluxFlow::fluxConcatMapDelayPublisher)
+                .thenAwait(Duration.ofSeconds(20))
+                .expectNext("H", "i", "m", "a", "n", "s", "u", "N", "a", "y", "a", "k")
                 .verifyComplete();
     }
 

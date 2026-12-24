@@ -19,7 +19,6 @@ import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
 
 import java.time.Duration;
-import java.util.Map;
 
 @RestController
 @RequiredArgsConstructor
@@ -64,7 +63,9 @@ public class MovieInfoController implements MovieInfoApi {
         return movieInfoService.createMovieInfo(movieInfoDocument)
                 .flatMap(saved -> {
                     log.info("Created movie info: {}", saved.movieInfoId());
-                    movieInfoSinks.tryEmitNext(saved);
+                    // A sink accepts one emission at a time: tryEmitNext would drop this movie if another
+                    // request were emitting at the same moment, so retry for up to a second.
+                    movieInfoSinks.emitNext(saved, Sinks.EmitFailureHandler.busyLooping(Duration.ofSeconds(1)));
                     return outboxService.saveEvent(saved.movieInfoId(), "MOVIE_CREATED", saved.name())
                             .thenReturn(saved);
                 })
@@ -72,12 +73,10 @@ public class MovieInfoController implements MovieInfoApi {
     }
 
     @Override
-    public Flux<MovieInfoDocument> getAllMovieInfos(Map<String, String> filterCriteria) {
-        String year = filterCriteria.getOrDefault("year", "0");
-        String name = filterCriteria.get("name");
+    public Flux<MovieInfoDocument> getAllMovieInfos(Integer year, String name) {
         Flux<MovieInfoDocument> result;
-        if (year != null && Integer.parseInt(year) > 0) {
-            result = movieInfoService.getAllMoviesByYear(Integer.parseInt(year));
+        if (year != null && year > 0) {
+            result = movieInfoService.getAllMoviesByYear(year);
         } else if (StringUtils.hasLength(name)) {
             result = movieInfoService.getAllMoviesByName(name);
         } else {

@@ -33,8 +33,9 @@ public class RecursiveOperators {
     }
 
     /**
-     * Returns the directory traversal: simulates recursive directory traversal using expand (BFS).
-     * Real implementation would use Files.list() wrapped in Flux.fromIterable.
+     * Simulates a recursive directory traversal using expand (BFS).
+     * A real one would wrap Files.list(), a blocking call that returns a Stream to be closed:
+     * Flux.using(() -> Files.list(dir), Flux::fromStream, Stream::close), on boundedElastic.
      */
     public Flux<String> directoryTraversal() {
         FileNode root = new FileNode("/root", List.of("/root/a", "/root/b"));

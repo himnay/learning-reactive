@@ -2,86 +2,62 @@ package com.reactivespring;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
+import reactor.test.StepVerifier;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Which events does a late subscriber see? The answer depends on the kind of sink. */
 class ServerSentEventTest {
 
-    @Test
-    @DisplayName("Test Server Sent Events using replay() Sink")
-    void serverSentEventsUsingSink() {
-        //given
-        // create publisher sink
-        Sinks.Many<Integer> replaySink = Sinks.many().replay().all();
+    private final List<Integer> subscriber1 = new ArrayList<>();
+    private final List<Integer> subscriber2 = new ArrayList<>();
 
-        //when
-        // create data and emit integer 1 and 2 to sink
+    @Test
+    @DisplayName("replay(): every subscriber gets everything, however late it arrives")
+    void serverSentEventsUsingSink() {
+        Sinks.Many<Integer> replaySink = Sinks.many().replay().all();
         replaySink.emitNext(1, Sinks.EmitFailureHandler.FAIL_FAST);
         replaySink.emitNext(2, Sinks.EmitFailureHandler.FAIL_FAST);
 
-        //then
-        // attach subscriber 1 to sink
-        Flux<Integer> integerFlux = replaySink.asFlux();
-        integerFlux.subscribe(i -> System.out.println("Subscriber 1 : " + i));
+        replaySink.asFlux().subscribe(subscriber1::add);
+        replaySink.asFlux().subscribe(subscriber2::add);
+        replaySink.emitNext(3, Sinks.EmitFailureHandler.FAIL_FAST);
 
-        // attach subscriber 2 to sink
-        Flux<Integer> integerFlux2 = replaySink.asFlux();
-        integerFlux2.subscribe(i -> System.out.println("Subscriber 2 : " + i));
-
-        replaySink.tryEmitNext(3);
+        assertThat(subscriber1).containsExactly(1, 2, 3);
+        assertThat(subscriber2).containsExactly(1, 2, 3);
     }
 
     @Test
-    @DisplayName("Test Server Sent Events using multicast() Sink")
+    @DisplayName("multicast(): the first subscriber gets the backlog, a later one only what comes after it")
     void serverSentEventsUsingMultiCastSink() {
-        //given
-        // create publisher
-        Sinks.Many<Integer> multiCast = Sinks.many().multicast().onBackpressureBuffer();
+        Sinks.Many<Integer> multicastSink = Sinks.many().multicast().onBackpressureBuffer();
+        multicastSink.emitNext(1, Sinks.EmitFailureHandler.FAIL_FAST);
+        multicastSink.emitNext(2, Sinks.EmitFailureHandler.FAIL_FAST);
 
-        //when
-        // create data and emit integer 1 and 2
-        multiCast.emitNext(1, Sinks.EmitFailureHandler.FAIL_FAST);
-        multiCast.emitNext(2, Sinks.EmitFailureHandler.FAIL_FAST);
+        multicastSink.asFlux().subscribe(subscriber1::add);
+        multicastSink.asFlux().subscribe(subscriber2::add);
+        multicastSink.emitNext(3, Sinks.EmitFailureHandler.FAIL_FAST);
+        multicastSink.emitNext(4, Sinks.EmitFailureHandler.FAIL_FAST);
 
-
-        //then
-        // attach subscriber 1
-        Flux<Integer> integerFlux = multiCast.asFlux();
-        integerFlux.subscribe(i -> System.out.println("Subscriber 1 : " + i));
-
-        // attach subscriber 2
-        Flux<Integer> integerFlux2 = multiCast.asFlux();
-        integerFlux2.subscribe(i -> System.out.println("Subscriber 2 : " + i));
-
-        // create some more data
-        multiCast.emitNext(3, Sinks.EmitFailureHandler.FAIL_FAST);
-        multiCast.emitNext(3, Sinks.EmitFailureHandler.FAIL_FAST);
+        assertThat(subscriber1).containsExactly(1, 2, 3, 4);
+        assertThat(subscriber2).containsExactly(3, 4);
     }
 
     @Test
-    @DisplayName("Test Server Sent Events using unicast() Sink")
+    @DisplayName("unicast(): one subscriber only; the second one gets an error")
     void serverSentEventsUsingUniCastSink() {
-        //given
-        // create publisher
-        Sinks.Many<Integer> multiCast = Sinks.many().unicast().onBackpressureBuffer();
+        Sinks.Many<Integer> unicastSink = Sinks.many().unicast().onBackpressureBuffer();
+        unicastSink.emitNext(1, Sinks.EmitFailureHandler.FAIL_FAST);
+        unicastSink.emitNext(2, Sinks.EmitFailureHandler.FAIL_FAST);
 
-        //when
-        // create data and emit integer 1 and 2
-        multiCast.emitNext(1, Sinks.EmitFailureHandler.FAIL_FAST);
-        multiCast.emitNext(2, Sinks.EmitFailureHandler.FAIL_FAST);
+        unicastSink.asFlux().subscribe(subscriber1::add);
 
-
-        //then
-        // attach subscriber 1
-        Flux<Integer> integerFlux = multiCast.asFlux();
-        integerFlux.subscribe(i -> System.out.println("Subscriber 1 : " + i));
-
-        // attach subscriber 2
-        Flux<Integer> integerFlux2 = multiCast.asFlux();
-
-        //java.lang.IllegalStateException: UnicastProcessor allows only a single Subscriber
-        integerFlux2.subscribe(i -> System.out.println("Subscriber 2 : " + i));
+        assertThat(subscriber1).containsExactly(1, 2);
+        StepVerifier.create(unicastSink.asFlux())
+                .verifyError(IllegalStateException.class);
     }
-
-
 }

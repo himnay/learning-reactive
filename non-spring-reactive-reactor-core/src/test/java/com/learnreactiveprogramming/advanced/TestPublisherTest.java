@@ -64,7 +64,8 @@ class TestPublisherTest {
                 .expectNext("only-one")
                 .verifyComplete();
 
-        // After take(1) completes, the subscription is cancelled — no active subscribers remain
+        // take(1) cancelled the subscription, so no active subscriber remains
+        publisher.assertCancelled();
         publisher.assertNoSubscribers();
     }
 }

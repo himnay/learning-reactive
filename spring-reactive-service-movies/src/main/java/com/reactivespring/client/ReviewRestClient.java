@@ -11,12 +11,10 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
-import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import reactor.util.retry.Retry;
 
-import java.net.URI;
 import java.time.Duration;
 
 @Component
@@ -35,14 +33,9 @@ public class ReviewRestClient {
 
     /** Returns the retrieve reviews. */
     public Flux<Review> retrieveReviews(String movieId) {
-        URI reviewUri = UriComponentsBuilder.fromUriString(reviewsUrl)
-                .queryParam("movieInfoId", movieId)
-                .build()
-                .toUri();
-
         return webClient
                 .get()
-                .uri(reviewUri)
+                .uri(reviewsUrl + "?movieInfoId={movieId}", movieId)   // the template encodes the id
                 .retrieve()
                 .onStatus(HttpStatusCode::is4xxClientError, response -> {
                     log.warn("4xx from ReviewService [movieId={}]: {}", movieId, response.statusCode());
@@ -51,13 +44,11 @@ public class ReviewRestClient {
                         // decode the plain-text 404 body as Review (500). Signal it, resume below.
                         return response.createException();
                     }
-                    return response.bodyToMono(String.class)
-                            .flatMap(msg -> Mono.error(new ReviewsClientException(msg)));
+                    return ErrorMessages.of(response).map(ReviewsClientException::new);
                 })
                 .onStatus(HttpStatusCode::is5xxServerError, response ->
-                        response.bodyToMono(String.class)
-                                .flatMap(msg -> Mono.error(new ReviewsServerException(
-                                        "Server error in ReviewService: " + msg))))
+                        ErrorMessages.of(response)
+                                .map(msg -> new ReviewsServerException("Server error in ReviewService: " + msg)))
                 .bodyToFlux(Review.class)
                 // no reviews yet is a normal state for the aggregate, not a failure
                 .onErrorResume(WebClientResponseException.NotFound.class, ex -> Flux.empty())

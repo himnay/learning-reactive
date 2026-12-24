@@ -33,7 +33,7 @@ class GatewayConfigurationTest {
     void yamlRoutesAndDefaultFiltersAreBound() {
         assertThat(gatewayProperties.getRoutes())
                 .extracting(RouteDefinition::getId)
-                .containsExactly("movie-info-sse", "movie-review-sse");
+                .containsExactly("movie-info-sse", "movie-review-sse", "movies-stream");
         assertThat(gatewayProperties.getDefaultFilters())
                 .extracting(FilterDefinition::getName)
                 .contains("AddResponseHeader", "SecureHeaders", "RequestRateLimiter");
@@ -44,9 +44,28 @@ class GatewayConfigurationTest {
     void streamsTakeTheDedicatedSseRoutes() {
         assertThat(Routes.firstMatch(routeLocator, "/v1/movieInfo/stream")).isEqualTo("movie-info-sse");
         assertThat(Routes.firstMatch(routeLocator, "/v1/reviews/stream")).isEqualTo("movie-review-sse");
+        assertThat(Routes.firstMatch(routeLocator, "/v1/movieInfo/tailable")).isEqualTo("movie-info-sse");
+        assertThat(Routes.firstMatch(routeLocator, "/v1/movies/stream")).isEqualTo("movies-stream");
+        assertThat(Routes.firstMatch(routeLocator, "/v1/movieInfos")).isEqualTo("movie-info-service");
         assertThat(Routes.firstMatch(routeLocator, "/v1/movieInfo/42")).isEqualTo("movie-info-service");
         assertThat(Routes.firstMatch(routeLocator, "/v1/reviews")).isEqualTo("movie-review-service");
         assertThat(Routes.firstMatch(routeLocator, "/v1/movies/42")).isEqualTo("movies-service");
+    }
+
+    @Test
+    @DisplayName("A browser's CORS preflight, which never carries a token, is answered instead of rejected with 401")
+    void corsPreflightNeedsNoToken() {
+        WebTestClient client = WebTestClient.bindToApplicationContext(context).build();
+
+        client.options().uri("http://gateway.test/v1/movies/42")
+                .header("Origin", "http://ui.test")
+                .header("Access-Control-Request-Method", "GET")
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().exists("Access-Control-Allow-Origin");
+
+        client.options().uri("http://gateway.test/v1/movies/42").exchange()   // a plain OPTIONS is no preflight
+                .expectStatus().isUnauthorized();
     }
 
     @Test

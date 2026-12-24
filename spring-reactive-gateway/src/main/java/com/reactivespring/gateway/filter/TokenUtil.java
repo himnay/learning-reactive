@@ -10,8 +10,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Date;
 
 /**
- * Helper for generating and validating HMAC-SHA256 JWTs using jjwt 0.12.x API.
- * The secret must be at least 256 bits (32 bytes) for HS256.
+ * Helper for generating and validating HMAC-signed JWTs with jjwt, which picks the algorithm from
+ * the length of the secret: HS256 from 32 bytes, HS384 from 48, HS512 from 64. Shorter ones are refused.
  */
 public final class TokenUtil {
 
@@ -19,7 +19,6 @@ public final class TokenUtil {
 
     /** Returns the signing key. */
     public static SecretKey signingKey(String secret) {
-        // Keys.hmacShaKeyFor requires at least 32 bytes for HS256
         return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 

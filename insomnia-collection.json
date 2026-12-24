@@ -131,7 +131,7 @@
       "parentId": "fld_learning_0000000000000000000000000007",
       "name": "GET /v1/genres/search",
       "method": "GET",
-      "url": "http://{{ _.host }}:8083/v1/genres/search",
+      "url": "http://{{ _.host }}:8083/v1/genres/search?name=sci",
       "headers": [
         {
           "name": "Content-Type",
@@ -177,7 +177,7 @@
       "modified": 1784063187842,
       "body": {
         "mimeType": "application/json",
-        "text": "{\n  \n}"
+        "text": "{\n  \"name\": \"Neo-noir\",\n  \"description\": \"Modern films styled after classic noir\"\n}"
       }
     },
     {
@@ -198,7 +198,7 @@
       "modified": 1784063187842,
       "body": {
         "mimeType": "application/json",
-        "text": "{\n  \n}"
+        "text": "[\n  { \"name\": \"Cyberpunk\" },\n  { \"name\": \"Space Opera\" }\n]"
       }
     },
     {
@@ -219,7 +219,7 @@
       "modified": 1784063187842,
       "body": {
         "mimeType": "application/json",
-        "text": "{\n  \n}"
+        "text": "{\n  \"name\": \"Neo-noir\",\n  \"description\": \"Films styled after classic noir\"\n}"
       }
     }
   ]

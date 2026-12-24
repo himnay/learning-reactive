@@ -8,7 +8,6 @@ import org.springframework.web.reactive.function.server.RouterFunction;
 import org.springframework.web.reactive.function.server.ServerResponse;
 
 import static org.springframework.web.reactive.function.server.RequestPredicates.path;
-import static org.springframework.web.reactive.function.server.RequestPredicates.queryParam;
 import static org.springframework.web.reactive.function.server.RouterFunctions.route;
 
 @Configuration
@@ -24,9 +23,9 @@ public class ReviewRouter {
                 .nest(path("/v1/reviews"), builder -> builder
                         .POST("", reviewHandler::addReview)
                         .GET("", reviewHandler::getReviews)
-                        .GET("", queryParam("movieInfoId", i -> true), reviewHandler::getReviews)
-                        .GET("/{reviewId}", reviewHandler::getReviews)
+                        // routes are tried in this order, so /stream must come before /{reviewId}
                         .GET("/stream", reviewHandler::getReviewsStream)
+                        .GET("/{reviewId}", reviewHandler::getReviews)
                         .PUT("/{reviewId}", reviewHandler::upsertReview)
                         .DELETE("/{reviewId}", reviewHandler::deleteReview))
                 .GET("/v1/helloworld", req -> ServerResponse.ok().bodyValue("helloworld"))

@@ -25,7 +25,7 @@ class MovieInfoCappedCollectionInitializer {
     private final ReactiveMongoTemplate mongoTemplate;
 
     // Tailable cursors require a capped collection. Create it on startup if absent.
-    // Max size 1MB — oldest documents are evicted when the cap is reached.
+    // It holds at most 500 documents and 1 MB; beyond that MongoDB deletes the oldest ones.
     @EventListener(ApplicationReadyEvent.class)
     public void createCappedCollection() {
         mongoTemplate.collectionExists("movieInfoDocument")
@@ -35,7 +35,7 @@ class MovieInfoCappedCollectionInitializer {
                         CollectionOptions.empty().capped().size(1_048_576).maxDocuments(500)))
                 .subscribe(
                         c -> log.info("Created capped collection: {}", c.getNamespace()),
-                        e -> log.debug("Collection already exists or creation skipped: {}", e.getMessage())
+                        e -> log.error("Could not create the capped collection; /v1/movieInfo/tailable will not work", e)
                 );
     }
 }

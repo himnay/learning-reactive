@@ -14,6 +14,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import reactor.core.publisher.Mono;
 
 import java.util.Date;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,6 +48,18 @@ class JwtAuthenticationWebFilterTest {
 
         assertThat(forwarded(exchange)).isNull();
         assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    @DisplayName("an empty or garbage Bearer token gets 401, not 500")
+    void rejectsUnparsableToken() {
+        for (String token : List.of("", "not-a-jwt")) {
+            MockServerWebExchange exchange = MockServerWebExchange.from(MockServerHttpRequest.get("/v1/movies/1")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token));
+
+            assertThat(forwarded(exchange)).isNull();
+            assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        }
     }
 
     @Test

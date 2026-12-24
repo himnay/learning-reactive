@@ -36,7 +36,9 @@ public class MoviesController implements MoviesApi {
                 .map(tuple -> ResponseEntity.ok(new Movie(tuple.getT1(), tuple.getT2())))
                 .switchIfEmpty(Mono.just(ResponseEntity.<Movie>notFound()
                         .header("X-Reason", "No movie info found for id: " + movieId)
-                        .build()));
+                        .build()))
+                // counts and times each subscription: movie.aggregate.flow.duration in Micrometer
+                .name("movie.aggregate").metrics();
     }
 
     @Override

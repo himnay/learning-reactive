@@ -8,7 +8,7 @@ import java.util.Random;
 import java.util.function.Function;
 
 /**
- * Test class to show how to use Mono and Flux.
+ * The basic Flux operators, one per method.  FluxFlowTest shows what each one emits.
  */
 public class FluxFlow {
 
