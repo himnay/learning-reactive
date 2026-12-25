@@ -458,7 +458,7 @@ how the services use them; what matters here is what happens at the moment of pu
 
 A client talks only to the gateway on port 8765. The gateway checks the login token and the rate limit and then forwards the request to the service that owns the URL. The services contain nothing but their own domain logic.
 
-<img src="images/diagrams/readme-04-runtime-topology.jpg" width="799" alt="Runtime Topology">
+<img src="images/diagrams/readme-04-runtime-topology.jpg" width="812" alt="Runtime Topology">
 
 The genre service has no gateway route yet, so it is called on its own port. The info service also contains a Redis cache, but no endpoint uses it so far ([§16](#15-reactive-caching-with-redis)).
 

@@ -9,14 +9,14 @@ flowchart TB
     Redis[("Redis :6379")]
     Postgres[("PostgreSQL :5432")]
 
-    Client --> Gateway
-    Gateway --> Info
-    Gateway --> Review
-    Gateway --> Movies
-    Gateway -. "rate-limit counters" .-> Redis
-    Movies -->|WebClient| Info
-    Movies -->|WebClient| Review
-    Client -->|"directly, no gateway route"| R2dbc
-    Info --> Mongo
-    Review --> Mongo
-    R2dbc --> Postgres
+    Client -->|"1"| Gateway
+    Gateway -->|"3"| Info
+    Gateway -->|"3"| Review
+    Gateway -->|"3"| Movies
+    Gateway -.->|"2. rate-limit counters"| Redis
+    Movies -->|"4. WebClient"| Info
+    Movies -->|"4. WebClient"| Review
+    Client -->|"1. directly, no gateway route"| R2dbc
+    Info -->|"5"| Mongo
+    Review -->|"5"| Mongo
+    R2dbc -->|"2"| Postgres

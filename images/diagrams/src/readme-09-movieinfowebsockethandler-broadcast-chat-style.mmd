@@ -1,6 +1,6 @@
 flowchart LR
-    ClientA["Client A"] -- message --> Handler["handle()<br/>one call per connection"]
-    ClientB["Client B"] -- message --> Handler
-    Handler -- emit --> Sink[["one shared sink"]]
-    Sink -- every message --> ClientA
-    Sink -- every message --> ClientB
+    ClientA["Client A"] -->|"1. message"| Handler["handle()<br/>one call per connection"]
+    ClientB["Client B"] -->|"1. message"| Handler
+    Handler -->|"2. emit"| Sink[["one shared sink"]]
+    Sink -->|"3. every message"| ClientA
+    Sink -->|"3. every message"| ClientB

@@ -38,7 +38,7 @@ The other services own data. This one only combines it. Storing a copy of the mo
 <a id="2-architecture"></a>
 ## <span style="color:hsl(230,80%,58%)">2. <a name="h-02-architecture"><img src="images/icons/heading/README/02-architecture.svg" height="36" align="middle" alt="Architecture"></a></span>
 
-<img src="images/diagrams/readme-01-architecture.jpg" width="1000" alt="Architecture">
+<img src="images/diagrams/readme-01-architecture.jpg" width="487" alt="Architecture">
 
 | Piece | Class | Responsibility |
 |---|---|---|
