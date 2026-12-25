@@ -7,8 +7,22 @@
   "panels": [
     {
       "datasource": "Prometheus",
-      "fieldConfig": { "defaults": { "unit": "short" } },
+      "fieldConfig": { "defaults": { "unit": "bytes" } },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "id": 3,
+      "targets": [
+        {
+          "expr": "jvm_memory_used_bytes{application=\"spring-reactive-service-movies\"}",
+          "legendFormat": "{{area}} {{id}}"
+        }
+      ],
+      "title": "JVM Memory",
+      "type": "timeseries"
+    },
+    {
+      "datasource": "Prometheus",
+      "fieldConfig": { "defaults": { "unit": "short" } },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
       "id": 1,
       "targets": [
         {
@@ -22,7 +36,7 @@
     {
       "datasource": "Prometheus",
       "fieldConfig": { "defaults": { "unit": "s" } },
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
       "id": 2,
       "targets": [
         {
@@ -31,20 +45,6 @@
         }
       ],
       "title": "HTTP p95 Latency",
-      "type": "timeseries"
-    },
-    {
-      "datasource": "Prometheus",
-      "fieldConfig": { "defaults": { "unit": "bytes" } },
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
-      "id": 3,
-      "targets": [
-        {
-          "expr": "jvm_memory_used_bytes{application=\"spring-reactive-service-movies\"}",
-          "legendFormat": "{{area}} {{id}}"
-        }
-      ],
-      "title": "JVM Memory",
       "type": "timeseries"
     },
     {
