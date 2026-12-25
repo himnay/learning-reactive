@@ -45,3 +45,8 @@ target/
 
 ### Stray jar contents (a Testcontainers jar was once unpacked into the repo root) ###
 /META-INF/
+
+# logs of the applications, and the accepted Splunk terms
+**/logs/*
+!/logs/.gitkeep
+/.env

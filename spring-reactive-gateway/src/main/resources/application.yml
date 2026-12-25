@@ -74,6 +74,16 @@ spring:
               metadata:
                 response-timeout: -1
 
+logging:
+  file:
+    name: ${LOG_DIR:logs}/${spring.application.name}.log
+  structured:
+    format:
+      file: logstash   # JSON in the file, for Splunk; the console keeps normal text
+    json:
+      add:
+        service: ${spring.application.name}   # to search by application in Splunk
+
 ---
 # Canary release of the movie info service: 80% of /v1/movieInfo/** stays on the stable instance,
 # 20% goes to a v2 instance on services.info-url-v2 (default port 8090). Opt-in (--spring.profiles.active=local,canary)
