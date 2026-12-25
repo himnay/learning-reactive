@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant Svc as MovieInfoCacheService
+    participant Redis
+    participant Mongo as MongoDB
+
+    Svc->>Redis: GET movie:info:1
+    alt the movie is cached
+        Redis-->>Svc: the movie
+    else not cached
+        Redis-->>Svc: nothing
+        Svc->>Mongo: subscribe to the loader: find movie 1
+        Mongo-->>Svc: the movie
+        Svc->>Redis: SET movie:info:1, expires in 10 minutes
+        Redis-->>Svc: OK
+    end

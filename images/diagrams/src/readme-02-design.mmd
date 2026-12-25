@@ -1,0 +1,44 @@
+classDiagram
+    direction TB
+    class Publisher~T~ {
+        <<interface>>
+        subscribe(Subscriber)
+    }
+    class CorePublisher~T~ {
+        <<interface>>
+        subscribe(CoreSubscriber)
+    }
+    class Flux~T~ {
+        <<abstract>>
+        map() filter() flatMap() publishOn() ...
+    }
+    class InternalFluxOperator~I,O~ {
+        #Flux source
+        subscribeOrReturn(actual) CoreSubscriber
+    }
+    class FluxMap~T,R~ {
+        Function mapper
+    }
+    class MapSubscriber~T,R~ {
+        CoreSubscriber actual
+        Subscription s
+        onNext(t) → actual.onNext(mapper.apply(t))
+        request(n) → s.request(n)
+    }
+    class Subscription {
+        <<interface>>
+        request(long n)
+        cancel()
+    }
+    class CoreSubscriber~T~ {
+        <<interface>>
+        currentContext() Context
+    }
+    Publisher <|-- CorePublisher
+    CorePublisher <|.. Flux
+    Flux <|-- InternalFluxOperator
+    InternalFluxOperator <|-- FluxMap
+    FluxMap ..> MapSubscriber : creates per subscription
+    CoreSubscriber <|.. MapSubscriber
+    Subscription <|.. MapSubscriber
+    InternalFluxOperator --> Flux : source (upstream)

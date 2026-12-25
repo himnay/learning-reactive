@@ -132,21 +132,7 @@ The specification has four interfaces:
 
 A conversation between the two always has the same order:
 
-```mermaid
-sequenceDiagram
-    participant S as Subscriber
-    participant P as Publisher
-    S->>P: subscribe
-    P-->>S: onSubscribe(subscription)
-    Note over P: sends nothing until asked
-    S->>P: request(2)
-    P-->>S: onNext(A)
-    P-->>S: onNext(B)
-    Note over P: waits, although it has more
-    S->>P: request(2)
-    P-->>S: onNext(C)
-    P-->>S: onComplete: that was the last item
-```
+<img src="images/diagrams/readme-01-the-reactive-streams-specification.jpg" width="682" alt="The Reactive Streams Specification">
 
 `onError` can take the place of `onComplete`. Either one ends the stream, and nothing follows it.
 
@@ -331,52 +317,7 @@ long stack traces mean. The class names are those of `reactor-core` 3.8.8, which
 
 ### <span style="color:hsl(80,80%,50%)">5.2 Design</span>
 
-```mermaid
-classDiagram
-    direction LR
-    class Publisher~T~ {
-        <<interface>>
-        subscribe(Subscriber)
-    }
-    class CorePublisher~T~ {
-        <<interface>>
-        subscribe(CoreSubscriber)
-    }
-    class Flux~T~ {
-        <<abstract>>
-        map() filter() flatMap() publishOn() ...
-    }
-    class InternalFluxOperator~I,O~ {
-        #Flux source
-        subscribeOrReturn(actual) CoreSubscriber
-    }
-    class FluxMap~T,R~ {
-        Function mapper
-    }
-    class MapSubscriber~T,R~ {
-        CoreSubscriber actual
-        Subscription s
-        onNext(t) → actual.onNext(mapper.apply(t))
-        request(n) → s.request(n)
-    }
-    class Subscription {
-        <<interface>>
-        request(long n)
-        cancel()
-    }
-    class CoreSubscriber~T~ {
-        <<interface>>
-        currentContext() Context
-    }
-    Publisher <|-- CorePublisher
-    CorePublisher <|.. Flux
-    Flux <|-- InternalFluxOperator
-    InternalFluxOperator <|-- FluxMap
-    FluxMap ..> MapSubscriber : creates per subscription
-    CoreSubscriber <|.. MapSubscriber
-    Subscription <|.. MapSubscriber
-    InternalFluxOperator --> Flux : source (upstream)
-```
+<img src="images/diagrams/readme-02-design.jpg" width="953" alt="Design">
 
 - ***An operator is two objects*** — a `Publisher` that remembers its `source` (built at ***assembly***), and a
   `Subscriber`+`Subscription` pair created per ***subscription*** that sits between upstream and downstream.
@@ -395,29 +336,7 @@ A pipeline lives through three phases. **Assembly** only creates the operator ob
 The diagram follows `Flux.range(1, 10).filter(odd).map(x -> x * 10)`, already assembled, with a subscriber that asks
 for two items:
 
-```mermaid
-sequenceDiagram
-    participant S as Subscriber
-    participant M as map
-    participant F as filter
-    participant R as range
-    Note over S,R: subscription: from the end up to the source
-    S->>M: subscribe
-    M->>F: subscribe
-    F->>R: subscribe
-    R-->>S: onSubscribe, passed down by filter and map
-    Note over S,R: execution: requests go up, items come down
-    S->>R: request(2), passed up by map and filter
-    R-->>F: onNext(1)
-    F-->>M: onNext(1)
-    M-->>S: onNext(10)
-    R-->>F: onNext(2)
-    Note over F: 2 is even: dropped,<br/>range sends another item
-    R-->>F: onNext(3)
-    F-->>M: onNext(3)
-    M-->>S: onNext(30)
-    Note over R: two items delivered:<br/>waits for the next request
-```
+<img src="images/diagrams/readme-03-assembly-subscription-execution-sequence.jpg" width="991" alt="Assembly, subscription, execution — sequence">
 
 - ***A dropped item doesn't count*** — the subscriber asked for two and gets two, so `filter` must make up for every item
   it drops. ***`subscribe(lambda)`*** asks for `Long.MAX_VALUE` items, which means "no limit".
@@ -539,30 +458,7 @@ how the services use them; what matters here is what happens at the moment of pu
 
 A client talks only to the gateway on port 8765. The gateway checks the login token and the rate limit and then forwards the request to the service that owns the URL. The services contain nothing but their own domain logic.
 
-```mermaid
-flowchart TB
-    Client(["Client"])
-    Gateway["Gateway :8765<br/>JWT, rate limit, circuit breakers"]
-    Info["Info service :8080<br/>movies"]
-    Review["Review service :8081<br/>reviews"]
-    Movies["Movies service :8082<br/>movie + its reviews"]
-    R2dbc["R2DBC service :8083<br/>genres"]
-    Mongo[("MongoDB :27017")]
-    Redis[("Redis :6379")]
-    Postgres[("PostgreSQL :5432")]
-
-    Client --> Gateway
-    Gateway --> Info
-    Gateway --> Review
-    Gateway --> Movies
-    Gateway -. "rate-limit counters" .-> Redis
-    Movies -->|WebClient| Info
-    Movies -->|WebClient| Review
-    Client -->|"directly, no gateway route"| R2dbc
-    Info --> Mongo
-    Review --> Mongo
-    R2dbc --> Postgres
-```
+<img src="images/diagrams/readme-04-runtime-topology.jpg" width="799" alt="Runtime Topology">
 
 The genre service has no gateway route yet, so it is called on its own port. The info service also contains a Redis cache, but no endpoint uses it so far ([§16](#15-reactive-caching-with-redis)).
 
@@ -570,28 +466,7 @@ The genre service has no gateway route yet, so it is called on its own port. The
 
 `GET /v1/movies/1` touches most of the system, so it is a good request to follow once from end to end:
 
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant GW as Gateway
-    participant MV as Movies service
-    participant INFO as Info service
-    participant REV as Review service
-
-    C->>GW: GET /v1/movies/1 with a Bearer token
-    Note over GW: token valid? rate limit left?<br/>circuit closed?
-    GW->>MV: GET /v1/movies/1 with X-User-Id
-    par both calls at the same time
-        MV->>INFO: GET /v1/movieInfo/1
-        INFO-->>MV: 200, the movie
-    and
-        MV->>REV: GET /v1/reviews?movieInfoId=1
-        REV-->>MV: 200, its reviews
-    end
-    Note over MV: Mono.zip joins both answers
-    MV-->>GW: 200, movie with reviews
-    GW-->>C: 200 with X-Correlation-Id
-```
+<img src="images/diagrams/readme-05-request-flow-through-the-gateway.jpg" width="1000" alt="Request Flow Through the Gateway">
 
 No thread waits at any arrow. While the movies service has two calls open, its event-loop threads serve other requests.
 
@@ -1032,14 +907,7 @@ The movies route has no gateway retry. Its service already retries, and retries 
 
 Retries and time limits deal with one request. A **circuit breaker** remembers the last ten calls of a route. If at least half of them failed, it opens, and for ten seconds requests get the fallback at once, without a call:
 
-```mermaid
-stateDiagram-v2
-    [*] --> CLOSED
-    CLOSED --> OPEN: at least 5 of the last 10 calls failed
-    OPEN --> HALF_OPEN: after 10 seconds
-    HALF_OPEN --> CLOSED: fewer than half of 3 test calls fail
-    HALF_OPEN --> OPEN: at least half of them fail
-```
+<img src="images/diagrams/readme-06-circuit-breaker-states.jpg" width="567" alt="Circuit Breaker States">
 
 ```yaml
 resilience4j:
@@ -1188,23 +1056,7 @@ public Mono<MovieInfoDocument> getOrLoad(String id, Mono<MovieInfoDocument> load
 }
 ```
 
-```mermaid
-sequenceDiagram
-    participant Svc as MovieInfoCacheService
-    participant Redis
-    participant Mongo as MongoDB
-
-    Svc->>Redis: GET movie:info:1
-    alt the movie is cached
-        Redis-->>Svc: the movie
-    else not cached
-        Redis-->>Svc: nothing
-        Svc->>Mongo: subscribe to the loader: find movie 1
-        Mongo-->>Svc: the movie
-        Svc->>Redis: SET movie:info:1, expires in 10 minutes
-        Redis-->>Svc: OK
-    end
-```
+<img src="images/diagrams/readme-07-cache-aside-non-blocking-end-to-end.jpg" width="907" alt="Cache-Aside, Non-Blocking End to End">
 
 The caller passes the database query as a `Mono`. That looks as if the query ran every time, but a `Mono` is only a description. `switchIfEmpty` subscribes to it only on a miss.
 
@@ -1233,22 +1085,7 @@ A service saves a movie and should then tell others about it through a message b
 
 The idea of the **outbox** is to write the event into the same database as the data. A separate job, the relay, publishes it later and marks it as sent. The broker may then be down for an hour without losing anything.
 
-```mermaid
-sequenceDiagram
-    participant C as MovieInfoController
-    participant DB as MongoDB
-    participant R as OutboxService (relay)
-    participant B as Message broker
-
-    C->>DB: save the movie
-    C->>DB: save the event as PENDING
-    loop 5 seconds after the last run ended
-        R->>DB: find PENDING events
-        DB-->>R: events
-        R->>B: publish each event (here: a log line)
-        R->>DB: save the event as SENT
-    end
-```
+<img src="images/diagrams/readme-08-how-this-project-s-outbox-works.jpg" width="1000" alt="How This Project&#x27;s Outbox Works">
 
 ```java
 @Scheduled(fixedDelay = 5000)
@@ -1279,14 +1116,7 @@ With SSE only the server sends. A **WebSocket** is open in both directions: afte
 
 The info service has a small broadcast on `ws://localhost:8080/ws/movieInfo`: what one client sends, all clients receive, the sender included.
 
-```mermaid
-flowchart LR
-    ClientA["Client A"] -- message --> Handler["handle()<br/>one call per connection"]
-    ClientB["Client B"] -- message --> Handler
-    Handler -- emit --> Sink[["one shared sink"]]
-    Sink -- every message --> ClientA
-    Sink -- every message --> ClientB
-```
+<img src="images/diagrams/readme-09-movieinfowebsockethandler-broadcast-chat-style.jpg" width="1000" alt="MovieInfoWebSocketHandler — Broadcast Chat-Style Fan-Out">
 
 ```java
 private final Sinks.Many<String> messageSink =

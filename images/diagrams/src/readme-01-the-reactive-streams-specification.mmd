@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant S as Subscriber
+    participant P as Publisher
+    S->>P: subscribe
+    P-->>S: onSubscribe(subscription)
+    Note over P: sends nothing until asked
+    S->>P: request(2)
+    P-->>S: onNext(A)
+    P-->>S: onNext(B)
+    Note over P: waits, although it has more
+    S->>P: request(2)
+    P-->>S: onNext(C)
+    P-->>S: onComplete: that was the last item

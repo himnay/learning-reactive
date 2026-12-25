@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant C as MovieInfoController
+    participant DB as MongoDB
+    participant R as OutboxService (relay)
+    participant B as Message broker
+
+    C->>DB: save the movie
+    C->>DB: save the event as PENDING
+    loop 5 seconds after the last run ended
+        R->>DB: find PENDING events
+        DB-->>R: events
+        R->>B: publish each event (here: a log line)
+        R->>DB: save the event as SENT
+    end

@@ -1,0 +1,22 @@
+flowchart TB
+    Client(["Client"])
+    Gateway["Gateway :8765<br/>JWT, rate limit, circuit breakers"]
+    Info["Info service :8080<br/>movies"]
+    Review["Review service :8081<br/>reviews"]
+    Movies["Movies service :8082<br/>movie + its reviews"]
+    R2dbc["R2DBC service :8083<br/>genres"]
+    Mongo[("MongoDB :27017")]
+    Redis[("Redis :6379")]
+    Postgres[("PostgreSQL :5432")]
+
+    Client --> Gateway
+    Gateway --> Info
+    Gateway --> Review
+    Gateway --> Movies
+    Gateway -. "rate-limit counters" .-> Redis
+    Movies -->|WebClient| Info
+    Movies -->|WebClient| Review
+    Client -->|"directly, no gateway route"| R2dbc
+    Info --> Mongo
+    Review --> Mongo
+    R2dbc --> Postgres

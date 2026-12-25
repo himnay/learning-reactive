@@ -1,0 +1,6 @@
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> OPEN: at least 5 of the last 10 calls failed
+    OPEN --> HALF_OPEN: after 10 seconds
+    HALF_OPEN --> CLOSED: fewer than half of 3 test calls fail
+    HALF_OPEN --> OPEN: at least half of them fail

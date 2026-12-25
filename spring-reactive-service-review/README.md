@@ -68,26 +68,7 @@ public Mono<ServerResponse> addReview(ServerRequest request) {
 
 This is what `addReview` does with one request:
 
-```mermaid
-sequenceDiagram
-    participant C as Client
-    participant H as ReviewHandler
-    participant V as ReviewValidator
-    participant DB as MongoDB
-    participant S as Sink
-
-    C->>H: POST /v1/reviews, chosen by ReviewRouter
-    H->>V: validate(review)
-    alt a rule is broken
-        V-->>H: throws ReviewDataException
-        H-->>C: 400, written by GlobalExceptionHandler
-    else the review is valid
-        H->>DB: save(review)
-        DB-->>H: the review with its new id
-        H->>S: publish it to the open streams
-        H-->>C: 201 with the saved review
-    end
-```
+<img src="images/diagrams/readme-01-request-flow.jpg" width="1000" alt="Request Flow">
 
 The method only describes these steps. They run when WebFlux subscribes to the returned `Mono`. While MongoDB is saving, no thread waits.
 

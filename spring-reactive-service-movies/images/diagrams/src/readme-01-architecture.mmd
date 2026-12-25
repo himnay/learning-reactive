@@ -1,0 +1,7 @@
+flowchart LR
+    Client(["Client"])
+    Client -->|"GET /v1/movies/{id}"| Controller["MoviesController"]
+    Controller --> InfoClient["MovieInfoRestClient"]
+    Controller --> ReviewClient["ReviewRestClient"]
+    InfoClient -->|"GET /v1/movieInfo/{id}"| Info["Info service :8080"]
+    ReviewClient -->|"GET /v1/reviews?movieInfoId={id}"| Review["Review service :8081"]

@@ -1,0 +1,18 @@
+sequenceDiagram
+    participant C as Client
+    participant H as ReviewHandler
+    participant V as ReviewValidator
+    participant DB as MongoDB
+    participant S as Sink
+
+    C->>H: POST /v1/reviews, chosen by ReviewRouter
+    H->>V: validate(review)
+    alt a rule is broken
+        V-->>H: throws ReviewDataException
+        H-->>C: 400, written by GlobalExceptionHandler
+    else the review is valid
+        H->>DB: save(review)
+        DB-->>H: the review with its new id
+        H->>S: publish it to the open streams
+        H-->>C: 201 with the saved review
+    end

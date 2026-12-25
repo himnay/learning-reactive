@@ -1,0 +1,20 @@
+sequenceDiagram
+    participant C as Client
+    participant GW as Gateway
+    participant MV as Movies service
+    participant INFO as Info service
+    participant REV as Review service
+
+    C->>GW: GET /v1/movies/1 with a Bearer token
+    Note over GW: token valid? rate limit left?<br/>circuit closed?
+    GW->>MV: GET /v1/movies/1 with X-User-Id
+    par both calls at the same time
+        MV->>INFO: GET /v1/movieInfo/1
+        INFO-->>MV: 200, the movie
+    and
+        MV->>REV: GET /v1/reviews?movieInfoId=1
+        REV-->>MV: 200, its reviews
+    end
+    Note over MV: Mono.zip joins both answers
+    MV-->>GW: 200, movie with reviews
+    GW-->>C: 200 with X-Correlation-Id

@@ -38,15 +38,7 @@ The other services own data. This one only combines it. Storing a copy of the mo
 <a id="2-architecture"></a>
 ## <span style="color:hsl(230,80%,58%)">2. <a name="h-02-architecture"><img src="images/icons/heading/README/02-architecture.svg" height="36" align="middle" alt="Architecture"></a></span>
 
-```mermaid
-flowchart LR
-    Client(["Client"])
-    Client -->|"GET /v1/movies/{id}"| Controller["MoviesController"]
-    Controller --> InfoClient["MovieInfoRestClient"]
-    Controller --> ReviewClient["ReviewRestClient"]
-    InfoClient -->|"GET /v1/movieInfo/{id}"| Info["Info service :8080"]
-    ReviewClient -->|"GET /v1/reviews?movieInfoId={id}"| Review["Review service :8081"]
-```
+<img src="images/diagrams/readme-01-architecture.jpg" width="1000" alt="Architecture">
 
 | Piece | Class | Responsibility |
 |---|---|---|
@@ -86,22 +78,7 @@ Read it in this order:
 
 The same result could be written with `flatMap`: fetch the movie, and inside `flatMap` fetch the reviews. Then the second request starts only after the first has been answered, and the waiting times **add up**. With `zip` they **overlap**, and the slower call alone decides how long it takes.
 
-```mermaid
-sequenceDiagram
-    participant C as MoviesController
-    participant Info as Info service
-    participant Rev as Review service
-
-    Note over C: WebFlux subscribes,<br/>zip subscribes to both calls
-    par
-        C->>Info: GET /v1/movieInfo/1
-        Info-->>C: 200, the movie
-    and
-        C->>Rev: GET /v1/reviews?movieInfoId=1
-        Rev-->>C: 200, the reviews
-    end
-    Note over C: zip has both: build the Movie
-```
+<img src="images/diagrams/readme-02-sequential-vs-parallel-fan-out.jpg" width="789" alt="Sequential vs. Parallel Fan-Out">
 
 | | `flatMap`, one after the other | `Mono.zip`, both at once |
 |---|---|---|

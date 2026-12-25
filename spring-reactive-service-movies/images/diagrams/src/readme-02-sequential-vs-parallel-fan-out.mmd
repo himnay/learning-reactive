@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant C as MoviesController
+    participant Info as Info service
+    participant Rev as Review service
+
+    Note over C: WebFlux subscribes,<br/>zip subscribes to both calls
+    par
+        C->>Info: GET /v1/movieInfo/1
+        Info-->>C: 200, the movie
+    and
+        C->>Rev: GET /v1/reviews?movieInfoId=1
+        Rev-->>C: 200, the reviews
+    end
+    Note over C: zip has both: build the Movie
