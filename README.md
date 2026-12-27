@@ -1547,11 +1547,10 @@ These need no token.
 ### <span style="color:hsl(142,80%,58%)">Start Infrastructure with Docker Compose</span>
 
 ```bash
-docker compose -f docker-compose.postgres.yml up -d --wait
 docker compose up -d --wait   # MongoDB and Redis
 ```
 
-The database is a PostgreSQL container that all my projects share (`docker-compose.postgres.yml`, the same file in every repo). If it runs already, the command changes nothing. The tables of this project are in the schema `reactive`.
+The database is the PostgreSQL 19 installed on the machine itself: `localhost:5432`, database `postgres`, user and password `admin`. All my projects share it, and the tables of this one are in the schema `reactive`. On a new machine, [install PostgreSQL](https://www.postgresql.org/download/) and create the user with `sudo -u postgres psql -c "create role admin superuser login password 'admin'"`.
 
 ### <span style="color:hsl(93,80%,58%)">Build Everything and Run All Tests</span>
 
