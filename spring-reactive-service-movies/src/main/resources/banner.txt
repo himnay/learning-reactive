@@ -1,11 +1,12 @@
 
-  __  __            _             ____                  _
- |  \/  | _____   _(_) ___  ___ / ___|  ___ _ ____   _(_) ___ ___
- | |\/| |/ _ \ \ / / |/ _ \/ __\___ \ / _ \ '__\ \ / / |/ __/ _ \
- | |  | | (_) \ V /| |  __/\__ \___) |  __/ |   \ V /| | (_|  __/
- |_|  |_|\___/ \_/ |_|\___||___/____/ \___|_|    \_/ |_|\___\___|
-
- :: Movies Aggregation Service ::  (v0.0.1-SNAPSHOT)
- :: Spring Boot ::                 (${spring-boot.version})
- :: Java ::                        (${java.version})
- :: Port ::                        8082
+${AnsiColor.118}  __  __            _             ____                  _
+${AnsiColor.84} |  \/  | _____   _(_) ___  ___ / ___|  ___ _ ____   _(_) ___ ___
+${AnsiColor.48} | |\/| |/ _ \ \ / / |/ _ \/ __\___ \ / _ \ '__\ \ / / |/ __/ _ \
+${AnsiColor.43} | |  | | (_) \ V /| |  __/\__ \___) |  __/ |   \ V /| | (_|  __/
+${AnsiColor.38} |_|  |_|\___/ \_/ |_|\___||___/____/ \___|_|    \_/ |_|\___\___|
+${AnsiColor.DEFAULT}
+${AnsiColor.GREEN} :: spring-reactive-service-movies ::${AnsiColor.DEFAULT} (v0.0.1-SNAPSHOT)
+${AnsiColor.GREEN} :: Spring Boot ::${AnsiColor.DEFAULT}                    (${spring-boot.version})
+${AnsiColor.GREEN} :: Java ::${AnsiColor.DEFAULT}                           (${java.version})
+${AnsiColor.GREEN} :: Port ::${AnsiColor.DEFAULT}                           ${server.port:8080}
+${AnsiColor.GREEN} :: Profile ::${AnsiColor.DEFAULT}                        ${spring.profiles.active:default}
