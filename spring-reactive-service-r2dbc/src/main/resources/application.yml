@@ -5,9 +5,9 @@ spring:
   application:
     name: spring-reactive-service-r2dbc
   r2dbc:
-    url: r2dbc:postgresql://${POSTGRES_HOST:localhost}:5432/r2dbc_demo
-    username: admin
-    password: admin
+    url: r2dbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:postgres}
+    username: ${POSTGRES_USER:admin}
+    password: ${POSTGRES_PASSWORD:admin}
   sql:
     init:
       mode: always
