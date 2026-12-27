@@ -9,7 +9,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 class MoviesInfoServiceApplication {
 
     /** Application entry point. */
-    public static void main(String[] args) {
+    static void main(String[] args) {
         SpringApplication.run(MoviesInfoServiceApplication.class, args);
     }
 }
