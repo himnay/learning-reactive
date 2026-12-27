@@ -8,6 +8,8 @@ spring:
     url: r2dbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:postgres}
     username: ${POSTGRES_USER:admin}
     password: ${POSTGRES_PASSWORD:admin}
+    properties:
+      schema: reactive   # own schema: other projects use the same database
   sql:
     init:
       mode: always

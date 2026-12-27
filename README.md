@@ -1547,9 +1547,11 @@ These need no token.
 ### <span style="color:hsl(142,80%,58%)">Start Infrastructure with Docker Compose</span>
 
 ```bash
-docker compose up -d
-docker compose ps   # wait until mongodb, redis and postgres are "healthy"
+docker compose -f docker-compose.postgres.yml up -d --wait
+docker compose up -d --wait   # MongoDB and Redis
 ```
+
+The database is a PostgreSQL container that all my projects share (`docker-compose.postgres.yml`, the same file in every repo). If it runs already, the command changes nothing. The tables of this project are in the schema `reactive`.
 
 ### <span style="color:hsl(93,80%,58%)">Build Everything and Run All Tests</span>
 

@@ -36,26 +36,6 @@ services:
       retries: 5
       start_period: 10s
 
-  postgres:
-    image: postgres:19
-    container_name: postgres
-    ports:
-      - "5432:5432"
-    environment:
-      POSTGRES_DB: postgres
-      POSTGRES_USER: admin
-      POSTGRES_PASSWORD: admin
-    volumes:
-      - postgres_data:/var/lib/postgresql   # PG18+: mount the parent dir (versioned subdir layout)
-    networks:
-      - reactive-network
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U admin -d postgres"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 15s
-
   # ── Splunk: collects the logs in ./logs ── docker compose up -d splunk
   # http://localhost:8000 (admin / observability), first search: index=services
   splunk:
@@ -81,4 +61,3 @@ networks:
 volumes:
   mongodb_data:
   redis_data:
-  postgres_data:
