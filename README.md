@@ -99,12 +99,19 @@ The price is the programming style. Code can no longer say "call, wait, continue
 
 ### <span style="color:hsl(241,80%,58%)">When Reactive Wins</span>
 
+<img src="images/tables/README/when-reactive-wins.webp" width="700" alt="Table: When Reactive Wins (Many concurrent users, mostly waiting for I/O, One request that calls several services, Long-lived streams (SSE, WebSocket), A fast producer and a slow consumer)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: When Reactive Wins -->
 | Scenario | Benefit |
 |---|---|
 | Many concurrent users, mostly waiting for I/O | Few threads and little memory |
 | One request that calls several services | The calls run at the same time, without a thread for each ([`Mono.zip`][Mono]) |
 | Long-lived streams (SSE, WebSocket) | An open connection doesn't occupy a thread |
 | A fast producer and a slow consumer | Backpressure: the consumer decides how much it receives |
+
+</details>
 
 ### <span style="color:hsl(19,80%,58%)">When Reactive Does NOT Win</span>
 
@@ -123,12 +130,19 @@ If a producer pushes data to a consumer, one question comes up at once: what if 
 
 The specification has four interfaces:
 
+<img src="images/tables/README/the-specification-has-four-interfaces.webp" width="700" alt="Table: The specification has four interfaces (Publisher, Subscriber, Subscription, Processor)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: The specification has four interfaces -->
 | Interface | Job | Methods |
 |---|---|---|
 | `Publisher<T>` | produces items | `subscribe(subscriber)` |
 | `Subscriber<T>` | consumes items | `onSubscribe`, `onNext`, `onError`, `onComplete` |
 | `Subscription` | connects one subscriber to one publisher | `request(n)`, `cancel()` |
 | `Processor<T,R>` | is both, a stage in the middle | all of the above |
+
+</details>
 
 A conversation between the two always has the same order:
 
@@ -219,12 +233,19 @@ The core module has a class for each group of operators. Every method is a small
 
 <p align="center"><sub><code>flatMap</code> subscribes to the inner publishers eagerly and merges their items, so their order can mix. Diagram: <a href="https://projectreactor.io/docs/core/release/reference/">Project Reactor</a> marble diagram, Apache-2.0.</sub></p>
 
+<img src="images/tables/README/transformation.webp" width="700" alt="Table: Transformation (map, flatMap, concatMap, transform)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Transformation -->
 | Operator | What it does | See |
 |---|---|---|
 | `map` | Turns each item into another one, synchronously | `FluxFlow` |
 | `flatMap` | Starts an asynchronous step per item, many at once, and merges the results as they arrive | `FluxFlow`, `MovieInfoController.createMovieInfo` |
 | `concatMap` | The same step, but one item at a time, so the order is kept | `FluxFlow`, `OutboxService` |
 | `transform` | Applies a reusable [`Function<Flux<T>, Flux<R>>`][Function] to the pipeline | `FluxFlow` |
+
+</details>
 
 The difference between `flatMap` and `concatMap` shows as soon as the inner steps take time. Here each name becomes a stream of letters with random delays:
 
@@ -237,14 +258,26 @@ concatMap:  H I M A N S U N A Y A K    the second name starts when the first is 
 
 #### <span style="color:hsl(176,80%,58%)">Filtering</span>
 
+<img src="images/tables/README/filtering.webp" width="700" alt="Table: Filtering (filter, defaultIfEmpty, switchIfEmpty)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Filtering -->
 | Operator | What it does |
 |---|---|
 | `filter` | Drops items that don't match |
 | `defaultIfEmpty` | Emits a fixed value if the source was empty |
 | `switchIfEmpty` | Subscribes to another publisher if the source was empty |
 
+</details>
+
 #### <span style="color:hsl(314,80%,58%)">Combination (demonstrated in `CombineMonoFlux`)</span>
 
+<img src="images/tables/README/combination-demonstrated-in-combinemonoflux.webp" width="700" alt="Table: Combination (demonstrated in CombineMonoFlux) (Flux.concat / concatWith, Flux.merge / mergeWith, Flux.mergeSequential, Flux.zip / zipWith)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Combination (demonstrated in CombineMonoFlux) -->
 | Operator | Behaviour | Order preserved? |
 |---|---|---|
 | [`Flux.concat`][Flux] / `concatWith` | Subscribes to the second source after the first has completed | Yes |
@@ -252,10 +285,17 @@ concatMap:  H I M A N S U N A Y A K    the second name starts when the first is 
 | `Flux.mergeSequential` | Subscribes to both at once, but emits the first source's items first | Yes |
 | `Flux.zip` / `zipWith` | Pairs the first items, then the second ones, and so on; ends with the shorter source | Yes |
 
+</details>
+
 #### <span style="color:hsl(91,80%,58%)">Error Handling</span>
 
 An error is a signal, too. It travels down the pipeline past every `map` and `flatMap` until one of these operators, or the subscriber, handles it:
 
+<img src="images/tables/README/error-handling.webp" width="700" alt="Table: Error Handling (onErrorReturn, onErrorResume, onErrorMap, retryWhen, doOnError)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Error Handling -->
 | Operator | Behaviour |
 |---|---|
 | `onErrorReturn` | Emits a fixed value instead, then completes |
@@ -263,6 +303,8 @@ An error is a signal, too. It travels down the pipeline past every `map` and `fl
 | `onErrorMap` | Replaces the error with another one |
 | `retryWhen` | Subscribes to the source again, with a configurable pause |
 | `doOnError` | Looks at the error (for a log line) and passes it on unchanged |
+
+</details>
 
 #### <span style="color:hsl(229,80%,58%)">Lifecycle Hooks</span>
 
@@ -277,6 +319,11 @@ The `doOn…` operators watch a pipeline without changing it:
 
 #### <span style="color:hsl(271,80%,58%)">More examples in the core module</span>
 
+<img src="images/tables/README/more-examples-in-the-core-module.webp" width="860" alt="Table: More examples in the core module (FluxCreationOperators, DeferOperators, BackpressureOperators, BatchingOperators, CachingOperators, SchedulerOperators, ParallelOperators, ContextOperators, RecursiveOperators, …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: More examples in the core module -->
 | Class | Question it answers |
 |---|---|
 | `FluxCreationOperators` | How do I turn callbacks or a loop into a `Flux`? (`create`, `push`, `generate`, `interval`) |
@@ -288,6 +335,8 @@ The `doOn…` operators watch a pipeline without changing it:
 | `ContextOperators` | How do I pass a value such as a request id along without a parameter? |
 | `RecursiveOperators` | How do I walk a tree whose children load asynchronously? (`expand`) |
 | `ResourceOperators` | How do I close a resource even on an error or a cancel? (`using`, `usingWhen`, `doFinally`) |
+
+</details>
 
 ---
 
@@ -304,6 +353,11 @@ long stack traces mean. The class names are those of `reactor-core` 3.8.8, which
 
 ### <span style="color:hsl(20,80%,58%)">5.1 Package map</span>
 
+<img src="images/tables/README/package-map.webp" width="860" alt="Table: Package map (org.reactivestreams (JDK Flow equivalent), reactor.core, reactor.core.publisher, reactor.core.scheduler, reactor.util.concurrent, reactor.util.context)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Package map -->
 | Package | Key types | Job |
 |---|---|---|
 | `org.reactivestreams` (JDK `Flow` equivalent) | `Publisher`, `Subscriber`, `Subscription`, `Processor` | the 4-interface Reactive Streams contract |
@@ -312,6 +366,8 @@ long stack traces mean. The class names are those of `reactor-core` 3.8.8, which
 | `reactor.core.scheduler` | `Schedulers`, `Scheduler`, `Worker`, `ParallelScheduler`, `BoundedElasticScheduler`, `SingleScheduler` | where work runs |
 | `reactor.util.concurrent` | `Queues` (`SMALL_BUFFER_SIZE` 256, `XS_BUFFER_SIZE` 32; SPSC/MPSC queues) | the bounded queues behind prefetch |
 | `reactor.util.context` | `Context`, `ContextView` | immutable per-subscription key/value map |
+
+</details>
 
 <a id="reactor-internals-2"></a>
 
@@ -362,6 +418,11 @@ for two items:
 
 ### <span style="color:hsl(45,80%,50%)">5.5 Threading: schedulers, `publishOn`, `subscribeOn`</span>
 
+<img src="images/tables/README/threading-schedulers-publishon-subscribeon.webp" width="860" alt="Table: Threading: schedulers, publishOn, subscribeOn (Schedulers.parallel(), Schedulers.boundedElastic(), Schedulers.single(), Schedulers.immediate(), Reactor Netty event loop)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Threading: schedulers, publishOn, subscribeOn -->
 | Scheduler | Threads | Use |
 |---|---|---|
 | `Schedulers.parallel()` | `reactor.schedulers.defaultPoolSize` = CPU count | CPU-bound work |
@@ -369,6 +430,8 @@ for two items:
 | `Schedulers.single()` | 1 | serial, low-latency work |
 | `Schedulers.immediate()` | caller | no switch |
 | Reactor Netty event loop | CPU count, at least 4; owned by the server/client | all WebFlux/WebClient I/O — never block here |
+
+</details>
 
 - ***`publishOn(s)`*** changes the thread for everything ***below*** it (signals are re-emitted from a queue on a
   `Worker` of `s`). ***`subscribeOn(s)`*** changes where the ***subscription*** (and therefore the source) starts;
@@ -434,6 +497,11 @@ how the services use them; what matters here is what happens at the moment of pu
 
 ### <span style="color:hsl(0,70%,60%)">5.10 Design patterns and principles in Reactor</span>
 
+<img src="images/tables/README/design-patterns-and-principles-in-reactor.webp" width="758" alt="Table: Design patterns and principles in Reactor (Observer / Publish–Subscribe (with demand), Decorator (operator chain), Builder / fluent API, Lazy evaluation, Iterator, inverted, Queue-drain (work-in-progress …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Design patterns and principles in Reactor -->
 | Pattern / principle | Where | What it buys |
 |---|---|---|
 | ***Observer / Publish–Subscribe*** (with demand) | `Publisher`/`Subscriber`/`Subscription` | push-based data with pull-based flow control |
@@ -448,6 +516,8 @@ how the services use them; what matters here is what happens at the moment of pu
 | ***Immutable context*** | `Context` `put` returns a new instance (`Context0`…`Context5`, `ContextN`) | safe sharing across threads without copying on read |
 | ***Hooks (interceptor / AOP-like)*** | `Hooks.onEachOperator`, `onLastOperator`, `onErrorDropped` | cross-cutting instrumentation (debug, metrics, tracing) |
 | ***Principles*** | Reactive Streams rules, ***non-blocking*** by contract, ***bounded*** everything (queues, demand), ***no thread ownership*** (schedulers are explicit) | predictable memory and threads under load |
+
+</details>
 
 ---
 
@@ -487,6 +557,11 @@ The package `advanced` in the test folder shows three tools of `reactor-test`: v
 
 Port 8080. The service for movies, and the one with the most features. It is written in the **annotation style**: `api/MovieInfoApi` is an interface that holds all mapping annotations, and `router/MovieInfoController` implements it.
 
+<img src="images/tables/README/module-2-spring-reactive-service-info.webp" width="700" alt="Table: Module 2: spring-reactive-service-info (CRUD on MongoDB, with validation, Live stream of new movies (SSE), Live stream straight from the database, Short summaries instead of whole documents, Redis cache, not …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Module 2: spring-reactive-service-info -->
 | Topic | Code | Explained in |
 |---|---|---|
 | CRUD on MongoDB, with validation | `MovieInfoController`, `MovieInfoServiceImpl` | [§10](#9-spring-webflux-deep-dive), [§15](#14-reactive-persistence--mongodb-and-r2dbcpostgresql), [§19](#18-validation-and-error-handling) |
@@ -497,6 +572,8 @@ Port 8080. The service for movies, and the one with the most features. It is wri
 | Events that survive a broker failure | `outbox/` | [§17](#16-transactional-outbox-pattern) |
 | WebSocket broadcast | `websocket/` | [§18](#17-reactive-websocket) |
 | A request id in log lines, across threads | `util/ReactiveLogger` | below |
+
+</details>
 
 `GET /v1/mono`, `/v1/flux` and `/v1/stream` are the "hello world" endpoints: one value, three values, and a counter that never ends.
 
@@ -532,6 +609,11 @@ Port 8765. The entry point for clients. It knows nothing about movies. It checks
 
 Spring Boot manages most versions; Spring Cloud, Testcontainers and jjwt come from the parent POMs `super-pom` 1.2.2 and `learning-bom`. All versions as of 2026.
 
+<img src="images/tables/README/technology-stack.webp" width="860" alt="Table: Technology Stack (Java, Spring Boot, Spring WebFlux, Project Reactor, Spring Cloud Gateway, Resilience4j, jjwt, MongoDB, PostgreSQL, Redis, Micrometer and Prometheus, Testcontainers, WireMock)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Technology Stack -->
 | Technology | Version | Role here |
 |---|---|---|
 | Java | 27 | records, pattern matching in `switch` |
@@ -548,6 +630,8 @@ Spring Boot manages most versions; Spring Cloud, Testcontainers and jjwt come fr
 | Testcontainers | 2.0.5 | real databases in tests |
 | WireMock | 3.13 | plays the other services in tests |
 
+</details>
+
 ---
 
 <a id="8-design-patterns-in-use"></a>
@@ -555,6 +639,11 @@ Spring Boot manages most versions; Spring Cloud, Testcontainers and jjwt come fr
 
 Most of the design in this project follows a handful of known patterns. The table shows where to see each one.
 
+<img src="images/tables/README/design-patterns-in-use.webp" width="860" alt="Table: Design Patterns in Use (Publish–subscribe, Interface for the HTTP contract, Router and handler, Event bus in memory, Aggregator, Retry with growing pauses, Chain of responsibility, Circuit breaker, bulkhead, …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Design Patterns in Use -->
 | Pattern | The idea | Where |
 |---|---|---|
 | Publish–subscribe | The pipeline describes the work; whoever subscribes starts it and sets the pace | every `Mono` and `Flux`; WebFlux is the subscriber |
@@ -567,6 +656,8 @@ Most of the design in this project follows a handful of known patterns. The tabl
 | Circuit breaker, bulkhead | Stop calling a service that keeps failing; limit how many calls one service can occupy | [§14](#13-resilience-patterns) |
 | Cache-aside | Ask the cache first, then the database, then fill the cache | [§16](#15-reactive-caching-with-redis) |
 | Outbox | Save the event next to the data and publish it later | [§17](#16-transactional-outbox-pattern) |
+
+</details>
 
 ---
 
@@ -652,11 +743,18 @@ data:{"movieInfoId":"abc123","name":"The Dark Knight","year":2008}
 
 This project uses both:
 
+<img src="images/tables/README/this-project-uses-both.webp" width="700" alt="Table: This project uses both (GET /v1/movieInfo/stream, GET /v1/reviews/stream, GET /v1/movies/stream)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: This project uses both -->
 | Endpoint | Format | A new client first gets |
 |---|---|---|
 | `GET /v1/movieInfo/stream` | SSE | all movies created since the service started |
 | `GET /v1/reviews/stream` | NDJSON | the latest review |
 | `GET /v1/movies/stream` | NDJSON | the same as the info stream, which it passes on |
+
+</details>
 
 ### <span style="color:hsl(34,80%,58%)">How This Project Implements SSE</span>
 
@@ -687,6 +785,11 @@ The sink lives in the memory of one service instance. After a restart the histor
 
 ### <span style="color:hsl(171,80%,58%)">Sink Strategies Compared</span>
 
+<img src="images/tables/README/sink-strategies-compared.webp" width="700" alt="Table: Sink Strategies Compared (replay().all(), replay().limit(n), replay().latest(), multicast().onBackpressureBuffer(), multicast().directBestEffort(), unicast().onBackpressureBuffer())">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Sink Strategies Compared -->
 | Sink | Subscribers | What a new subscriber gets |
 |---|---|---|
 | `replay().all()` | many | everything so far, then live events. The history is never deleted, so memory grows with every event |
@@ -695,6 +798,8 @@ The sink lives in the memory of one service instance. After a restart the histor
 | `multicast().onBackpressureBuffer()` | many | live events only. The very first subscriber also gets what was buffered before it came |
 | `multicast().directBestEffort()` | many | live events only; a slow subscriber misses some |
 | `unicast().onBackpressureBuffer()` | exactly one | everything so far, then live events; a second subscriber gets an error |
+
+</details>
 
 `ServerSentEventTest` shows the difference between replay, multicast and unicast in three short tests.
 
@@ -756,11 +861,18 @@ A route consists of an id, one or more **predicates** (does this request belong 
 
 This project defines its routes in two places, and the gateway merges them into one list:
 
+<img src="images/tables/README/route-matching.webp" width="700" alt="Table: Route Matching (Used for, Order, Strength)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Route Matching -->
 | | Java, `GatewayRoutesConfig` | YAML, `application.yml` |
 |---|---|---|
 | Used for | normal requests, with circuit breaker and retry | live streams, and the canary profile |
 | Order | 0 | -2 (streams), -1 (canary) |
 | Strength | typed and refactored by the IDE | can be changed per environment without a new build |
+
+</details>
 
 ```java
 .route("movie-info-service", r -> r
@@ -793,6 +905,11 @@ This project defines its routes in two places, and the gateway merges them into 
 
 Filters run in this order:
 
+<img src="images/tables/README/filters-run-in-this-order.webp" width="700" alt="Table: Filters run in this order (1, 2, –, 3, 4, 5)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Filters run in this order -->
 | Step | Filter | What it does |
 |---|---|---|
 | 1 | `RequestIdWebFilter` | keeps the client's `X-Request-Id` or creates one, and also puts it into the Reactor [`Context`][Context] |
@@ -801,6 +918,8 @@ Filters run in this order:
 | 3 | `GlobalLoggingFilter` | logs request and response with the time taken, adds `X-Correlation-Id` to both |
 | 4 | common route filters | security headers, rate limit, `X-Gateway-Source` |
 | 5 | circuit breaker, then retry | Java routes only; the movies route has no retry |
+
+</details>
 
 The first two are [`WebFilter`][WebFilter]s. They belong to WebFlux and run for every request, even if no route matches it. `GlobalLoggingFilter` is a gateway `GlobalFilter` and runs for every routed request. The others are attached to single routes.
 
@@ -889,11 +1008,18 @@ What should the gateway do when a service is slow or down? If it keeps calling, 
 
 A call that takes too long is given up. There are two clocks per route:
 
+<img src="images/tables/README/a-call-that-takes-too-long-is-given-up-there-are-t.webp" width="700" alt="Table: A call that takes too long is given up. There are two clocks per route (movie info, reviews, movies, streams)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: A call that takes too long is given up. There are two clocks per route -->
 | Route | Response headers must arrive within | The whole exchange may take |
 |---|---|---|
 | movie info, reviews | 5 s (`response-timeout`) | 5 s (`timelimiter`) |
 | movies | 10 s | 10 s |
 | streams | no limit | no limit |
+
+</details>
 
 The movies route waits longer because that service retries its own calls, which takes about 7 seconds ([§12](#11-webclient--reactive-http)).
 
@@ -1184,11 +1310,18 @@ repository.findById(id)
 
 What no operator handles reaches the framework, which asks the exception handler of the service:
 
+<img src="images/tables/README/error-propagation-in-reactive-pipelines.webp" width="700" alt="Table: Error Propagation in Reactive Pipelines (info, movies, review, r2dbc)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Error Propagation in Reactive Pipelines -->
 | Service | Mechanism | Answers |
 |---|---|---|
 | info, movies | [`@RestControllerAdvice`][RestControllerAdvice] | 400 for invalid input; movies passes on a 4xx from the info service |
 | review | `ErrorWebExceptionHandler`, because the advice covers only annotated controllers | 400, 404, and 500 without details |
 | r2dbc | an `@ExceptionHandler` in the controller | 409 for a duplicate name |
+
+</details>
 
 A normal `try`/`catch` around the pipeline catches nothing. When the error happens, the method has long returned.
 
@@ -1213,11 +1346,18 @@ StepVerifier.create(Flux.just("Himansu", "Nayak").map(String::length))
 
 For more difficult cases, `reactor-test` offers three more tools. The core module has an example of each:
 
+<img src="images/tables/README/layer-1-unit-tests-pure-reactor-stepverifier.webp" width="700" alt="Table: Layer 1: Unit Tests — Pure Reactor (StepVerifier) (StepVerifier.withVirtualTime, TestPublisher, PublisherProbe)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Layer 1: Unit Tests — Pure Reactor (StepVerifier) -->
 | Tool | Use it when | Example |
 |---|---|---|
 | `StepVerifier.withVirtualTime` | the pipeline waits. A delay of an hour passes instantly | `VirtualTimeTest` |
 | `TestPublisher` | the test should decide when an item or an error comes | `TestPublisherTest` |
 | `PublisherProbe` | you want to know whether a fallback was subscribed at all | `PublisherProbeTest` |
+
+</details>
 
 ### <span style="color:hsl(292,80%,58%)">Layer 2: Controller Unit Tests (`@WebFluxTest`)</span>
 
@@ -1273,6 +1413,11 @@ Every path below needs a Bearer token when it is called through the gateway ([§
 
 ### <span style="color:hsl(259,80%,58%)">Movie Info Service (via Gateway)</span>
 
+<img src="images/tables/README/movie-info-service-via-gateway.webp" width="860" alt="Table: Movie Info Service (via Gateway) (POST, GET, GET, GET, GET, PUT, DELETE, POST, GET, GET, GET, GET)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Movie Info Service (via Gateway) -->
 | Method | Path | Description | Response |
 |---|---|---|---|
 | POST | `/v1/movieInfo` | Create a movie. With an existing `movieInfoId` it replaces that movie | `201`, `400` if invalid |
@@ -1287,6 +1432,8 @@ Every path below needs a Bearer token when it is called through the gateway ([§
 | GET | `/v1/movieInfo/{id}/summary` | One of them | `200`, without a body if unknown |
 | GET | `/v1/movieInfo/stream` | Movies created since the start, then live ones | `text/event-stream` |
 | GET | `/v1/movieInfo/tailable` | All stored movies, then live ones | `text/event-stream` |
+
+</details>
 
 ```json
 {
@@ -1304,6 +1451,11 @@ The gateway has no route for the WebSocket (`ws://localhost:8080/ws/movieInfo`),
 
 ### <span style="color:hsl(37,80%,58%)">Review Service (via Gateway)</span>
 
+<img src="images/tables/README/review-service-via-gateway.webp" width="700" alt="Table: Review Service (via Gateway) (POST, GET, GET, GET, PUT, DELETE, GET)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Review Service (via Gateway) -->
 | Method | Path | Description | Response |
 |---|---|---|---|
 | POST | `/v1/reviews` | Create a review | `201`, `400` if invalid |
@@ -1314,16 +1466,25 @@ The gateway has no route for the WebSocket (`ws://localhost:8080/ws/movieInfo`),
 | DELETE | `/v1/reviews/{id}` | Delete a review | `204` |
 | GET | `/v1/reviews/stream` | The latest review, then live ones | `application/x-ndjson` |
 
+</details>
+
 ```json
 { "reviewId": "r1", "movieInfoId": 1, "comment": "Excellent film", "rating": 9.5 }
 ```
 
 ### <span style="color:hsl(174,80%,58%)">Movies Aggregation Service (via Gateway)</span>
 
+<img src="images/tables/README/movies-aggregation-service-via-gateway.webp" width="700" alt="Table: Movies Aggregation Service (via Gateway) (GET, GET)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Movies Aggregation Service (via Gateway) -->
 | Method | Path | Description | Response |
 |---|---|---|---|
 | GET | `/v1/movies/{id}` | A movie with its reviews | `200`; `404` if unknown; `400` if the id is not a number |
 | GET | `/v1/movies/stream` | The info service's stream, passed on | `application/x-ndjson` |
+
+</details>
 
 ```json
 { "movieInfo": { "movieInfoId": "1", "…": "…" }, "reviewList": [ { "reviewId": "r1", "…": "…" } ] }
@@ -1331,6 +1492,11 @@ The gateway has no route for the WebSocket (`ws://localhost:8080/ws/movieInfo`),
 
 ### <span style="color:hsl(312,80%,58%)">Genre Service (R2DBC / PostgreSQL) — direct, port 8083</span>
 
+<img src="images/tables/README/genre-service-r2dbc-postgresql-direct-port-8083.webp" width="700" alt="Table: Genre Service (R2DBC / PostgreSQL) — direct, port 8083 (GET, GET, GET, POST, POST, PUT, DELETE)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Genre Service (R2DBC / PostgreSQL) — direct, port 8083 -->
 | Method | Path | Description | Response |
 |---|---|---|---|
 | GET | `/v1/genres` | All genres | `200` array |
@@ -1340,6 +1506,8 @@ The gateway has no route for the WebSocket (`ws://localhost:8080/ws/movieInfo`),
 | POST | `/v1/genres/batch` | Create many in one transaction | `201` array; `409` with nothing saved |
 | PUT | `/v1/genres/{id}` | Change a genre | `200`, `400`, `404`, or `409` if the name exists |
 | DELETE | `/v1/genres/{id}` | Delete a genre | `204` or `404` |
+
+</details>
 
 ```json
 { "id": 1, "name": "Science Fiction", "description": "Speculative fiction", "createdAt": "2026-01-01T12:00:00" }
@@ -1351,12 +1519,19 @@ The service sets `id` and `createdAt` itself and ignores what a POST sends for t
 
 These need no token.
 
+<img src="images/tables/README/gateway-actuator-endpoints.webp" width="700" alt="Table: Gateway Actuator Endpoints (GET /actuator/health, GET /actuator/gateway/routes, GET /actuator/metrics, GET /actuator/prometheus)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Gateway Actuator Endpoints -->
 | Path | Description |
 |---|---|
 | `GET /actuator/health` | Health of the gateway and its Redis connection, not of the services behind it |
 | `GET /actuator/gateway/routes` | All routes, from Java and YAML. Read-only, so nobody can add a route over HTTP |
 | `GET /actuator/metrics` | Metrics, for example the state of the circuit breakers |
 | `GET /actuator/prometheus` | The same for Prometheus |
+
+</details>
 
 ---
 
@@ -1503,11 +1678,18 @@ That takes away the main argument for reactive code in simple request/response s
 
 ### <span style="color:hsl(214,80%,58%)">Summary Verdict</span>
 
+<img src="images/tables/README/summary-verdict.webp" width="700" alt="Table: Summary Verdict (Yes, Maybe, No)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Summary Verdict -->
 | Use reactive? | Scenario |
 |---|---|
 | Yes | API gateways, live streams over SSE or WebSocket, pipelines that need backpressure |
 | Maybe | Services that combine many calls. Compare with virtual threads first |
 | No | CPU-bound work, simple CRUD, code with blocking dependencies, a team without experience and little time |
+
+</details>
 
 ---
 
@@ -1516,6 +1698,11 @@ That takes away the main argument for reactive code in simple request/response s
 
 These are the points that are easy to get wrong. The right column names the code that shows it.
 
+<img src="images/tables/README/key-learning-takeaways.webp" width="860" alt="Table: Key Learning Takeaways (Nothing runs until it is subscribed, and that includes a StepVerifier without verify(), flatMap is fast and mixes the order; concatMap keeps it, Calls that don't depend on each other …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Key Learning Takeaways -->
 | Remember | Seen in |
 |---|---|
 | Nothing runs until it is subscribed, and that includes a `StepVerifier` without `verify()` | `FluxFlowTest` |
@@ -1530,6 +1717,8 @@ These are the points that are easy to get wrong. The right column names the code
 | `default-filters` reach only YAML routes | `GatewayRoutesConfig` |
 | A stream needs its own route, without time limits | `application.yml` of the gateway |
 | Rows of a transactional `Flux` arrive before the commit | `GenreController.createBatch` |
+
+</details>
 
 <!-- Library classes mentioned above, linked to their source at the versions this project builds with. -->
 

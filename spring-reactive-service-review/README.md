@@ -114,12 +114,19 @@ public Mono<Void> handle(ServerWebExchange exchange, Throwable ex) {
 
 At this level there is no JSON conversion, so `respond` writes the text into the response as bytes.
 
+<img src="images/tables/README/global-error-handling-errorwebexceptionhandler.webp" width="700" alt="Table: Global Error Handling: ErrorWebExceptionHandler (ReviewDataException: missing body, broken rule, or a movieInfoId that is not a number, ReviewNotFoundException: no such review, or no reviews for this movie, …)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Global Error Handling: ErrorWebExceptionHandler -->
 | Error | Status |
 |---|---|
 | `ReviewDataException`: missing body, broken rule, or a `movieInfoId` that is not a number | `400` |
 | `ReviewNotFoundException`: no such review, or no reviews for this movie | `404` |
 | errors with a status of their own, such as malformed JSON or an unknown path; Spring answers them earlier | `400`, `404`, … |
 | anything else | `500` without details |
+
+</details>
 
 <a id="5-sse-with-sinksmanyreplaylatest"></a>
 ## <span style="color:hsl(153,80%,58%)">5. <a name="h-05-sse-with-sinks-many-replay-latest"><img src="images/icons/heading/README/05-sse-with-sinks-many-replay-latest.svg" height="36" align="middle" alt="SSE with Sinks.many().replay().latest()"></a></span>
@@ -141,6 +148,11 @@ The info service replays its whole history instead. That is more complete, but i
 <a id="6-endpoints"></a>
 ## <span style="color:hsl(291,80%,58%)">6. <a name="h-06-endpoints"><img src="images/icons/heading/README/06-endpoints.svg" height="36" align="middle" alt="Endpoints"></a></span>
 
+<img src="images/tables/README/endpoints.webp" width="700" alt="Table: Endpoints (POST, GET, GET, GET, PUT, DELETE, GET, GET)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Endpoints -->
 | Method | Path | Description | Response |
 |---|---|---|---|
 | POST | `/v1/reviews` | Create a review | `201`, `400` if invalid |
@@ -151,6 +163,8 @@ The info service replays its whole history instead. That is more complete, but i
 | DELETE | `/v1/reviews/{reviewId}` | Delete a review | `204` |
 | GET | `/v1/reviews/stream` | The latest review, then live ones | `application/x-ndjson` |
 | GET | `/v1/helloworld` | Shows a route outside the nest | `200` `helloworld` |
+
+</details>
 
 ```json
 { "reviewId": "r1", "movieInfoId": 1, "comment": "Excellent film", "rating": 9.5 }
@@ -175,11 +189,18 @@ Through the gateway (port 8765) the same requests need a token ([root README §2
 <a id="7-testing"></a>
 ## <span style="color:hsl(206,80%,58%)">7. <a name="h-07-testing"><img src="images/icons/heading/README/07-testing.svg" height="36" align="middle" alt="Testing"></a></span>
 
+<img src="images/tables/README/testing.webp" width="700" alt="Table: Testing (unit/ReviewTest, intg/…/ReviewRepositoryInt, intg/…/ReviewInt)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Testing -->
 | Test | What runs | What it checks |
 |---|---|---|
 | `unit/ReviewTest` | router, handler, validator and error handler; the repository is a mock | routes, status codes, validation, the stream |
 | `intg/…/ReviewRepositoryInt` | the repository against MongoDB in Docker | the queries |
 | `intg/…/ReviewInt` | the whole service against MongoDB in Docker | everything together |
+
+</details>
 
 `ReviewTest` uses `@WebFluxTest`, which starts the web layer only. That test slice looks for controllers and doesn't know routers and handlers, so the test has to list them:
 
